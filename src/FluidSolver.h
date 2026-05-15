@@ -4,6 +4,13 @@
 
 class FluidSolver {
 public:
+    struct Diagnostics {
+        float maxDivergence = 0.0f;
+        float averageDivergence = 0.0f;
+        float cfl = 0.0f;
+        float pressureResidual = 0.0f;
+    };
+
     FluidSolver(int width, int height);
     ~FluidSolver();
 
@@ -17,6 +24,9 @@ public:
     const std::vector<float>& GetPressure() const { return m_Pressure; }
     const std::vector<float>& GetSolidMask() const { return m_SolidMask; }
     const std::vector<float>& GetDyeDensity() const { return m_DyeDensity; }
+    float GetCellSizeX() const { return m_CellSizeX; }
+    float GetCellSizeY() const { return m_CellSizeY; }
+    const Diagnostics& GetDiagnostics() const { return m_Diagnostics; }
 
     // Configuration
     void SetViscosity(float viscosity) { m_Viscosity = viscosity; }
@@ -43,6 +53,8 @@ private:
 
     // boundaryType: 0 = scalars, 1 = velocityX (horizontal), 2 = velocityY (vertical)
     void SetBoundaries(int boundaryType, std::vector<float>& x);
+    void UpdateDiagnostics(float deltaTime);
+    float CalculatePressureResidual(const std::vector<float>& pressure, const std::vector<float>& divergence) const;
 
     // Helper for linear array access
     int GetIndex(int x, int y) const;
@@ -54,6 +66,11 @@ private:
     int m_Width;
     int m_Height;
     int m_Size; // m_Width * m_Height
+    float m_DomainWidth;
+    float m_DomainHeight;
+    float m_CellSizeX;
+    float m_CellSizeY;
+    Diagnostics m_Diagnostics;
 
     // Fluid Fields (Current and Previous)
     std::vector<float> m_VelocityX, m_VelocityXPrev;

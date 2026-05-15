@@ -1,15 +1,23 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.20)
 
-project(OpenGL-CFD)
+project(OpenGL-CFD LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+enable_testing()
+
 include(FetchContent)
 
+find_package(OpenGL REQUIRED)
+
 # GLFW
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
   glfw
   GIT_REPOSITORY https://github.com/glfw/glfw.git
@@ -33,15 +41,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(imgui)
 
-# nlohmann_json
-FetchContent_Declare(
-  json
-  GIT_REPOSITORY https://github.com/nlohmann/json.git
-  GIT_TAG        v3.11.2
-)
-FetchContent_MakeAvailable(json)
-
 # TinyGLTF
+set(TINYGLTF_BUILD_LOADER_EXAMPLE OFF CACHE BOOL "" FORCE)
 set(TINYGLTF_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(TINYGLTF_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
@@ -70,7 +71,7 @@ target_include_directories(OpenGL-CFD PUBLIC
 target_link_libraries(OpenGL-CFD PRIVATE
     glfw
     glad
-    opengl32
+    OpenGL::GL
     tinygltf
 )
 
@@ -83,3 +84,19 @@ target_sources(OpenGL-CFD PRIVATE
     ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
 )
+
+add_custom_command(TARGET OpenGL-CFD POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/Shaders
+            $<TARGET_FILE_DIR:OpenGL-CFD>/src/Shaders
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets
+            $<TARGET_FILE_DIR:OpenGL-CFD>/assets
+)
+
+add_executable(FluidSolverDiagnosticsTest
+    tests/FluidSolverDiagnosticsTest.cpp
+    src/FluidSolver.cpp
+)
+target_include_directories(FluidSolverDiagnosticsTest PRIVATE src)
+add_test(NAME FluidSolverDiagnosticsTest COMMAND FluidSolverDiagnosticsTest)

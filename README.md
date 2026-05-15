@@ -1,120 +1,166 @@
-# 2D Flow Simulation - Design Document
+# OpenGL-CFD
 
-## 1. Architecture Overview
+Interactive 2D incompressible flow visualization around simple obstacles and imported glTF geometry. The app combines a CPU Stable Fluids-style solver with an OpenGL renderer, Dear ImGui controls, and a mesh slicer that turns a 3D model cross-section into a 2D obstacle mask.
 
-The application follows a standard simulation-visualization loop structure, separated into three main modules.
+This is an educational real-time visualization project. It is not a validated production CFD solver.
 
-### Modules
+## Features
 
-1.  **`Application` (Main Loop)**
-    *   Initializes the window (GLFW) and OpenGL context.
-    *   Manages the simulation time step ($\Delta t$).
-    *   Handles user input (ImGui integration for UI).
-    *   Orchestrates the `FluidSolver` updates and `Renderer` draw calls.
+- 2D velocity, pressure, dye, and solid-mask simulation fields.
+- Semi-Lagrangian advection, implicit diffusion, and pressure projection.
+- Wind-tunnel style inflow from the left side of the domain.
+- Built-in NACA-like airfoil obstacle reset.
+- glTF/glB mesh loading through TinyGLTF.
+- GPU-based slicing of imported meshes into a solver obstacle mask.
+- OpenGL texture visualization for dye density, velocity magnitude, and pressure.
+- Dear ImGui controls for simulation, visualization, and geometry slicing.
 
-2.  **`FluidSolver` (Physics Engine)**
-    *   Stores the simulation state (grids for Velocity, Pressure, Density, Obstacles).
-    *   Implements the Stable Fluids algorithms (Advection, Diffusion, Projection).
-    *   Handles boundary conditions and object interaction.
+## Requirements
 
-3.  **`Renderer` (Visualization)**
-    *   Manages OpenGL resources (Textures, VAOs, Shaders).
-    *   Maps solver state to visual representations (Heatmaps, Streamlines).
+- CMake 3.20 or newer.
+- A C++17 compiler.
+- Git, because CMake fetches GLFW, GLM, ImGui, and TinyGLTF at configure time.
+- OpenGL 3.3 support.
 
----
+Platform notes:
 
-## 2. Grid Layout & Data Structures
+- macOS: install Xcode Command Line Tools with `xcode-select --install`. OpenGL is deprecated by Apple but still available for this OpenGL 3.3 project.
+- Linux: install your distribution's OpenGL and X11/Wayland development packages before configuring. On Ubuntu-like systems, GLFW commonly needs packages such as `libx11-dev`, `libxrandr-dev`, `libxinerama-dev`, `libxcursor-dev`, and `libxi-dev`.
+- Windows: use Visual Studio 2022 or another CMake-supported C++17 toolchain.
 
-We will use a **Colocated Grid** (Cell-Centered) for simplicity, where all variables ($u, v, p$, solid_mask) are defined at the center of each cell $(i, j)$.
+## Build
 
-### Grid Resolution
-*   A fixed grid size, e.g., $128 \times 128$ or $256 \times 128$ depending on aspect ratio.
-*   Physical domain size: $L_x \times L_y$.
+From the repository root:
 
-### Data Arrays (Flat `std::vector<float>`)
-The solver requires two buffers for most fields (current state and previous state) to handle implicit integration steps.
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 8
+```
 
-*   `VelocityX`, `VelocityXPrev`: Horizontal velocity component.
-*   `VelocityY`, `VelocityYPrev`: Vertical velocity component.
-*   `Pressure`, `Divergence`: Pressure field and velocity divergence.
-*   `SolidMask`: Solid mask (0.0 = fluid, 1.0 = solid).
-*   `DyeDensity`: Passive scalar (smoke/dye) for visualization.
+For Visual Studio multi-config generators on Windows:
 
-### Indexing
-`index(i, j) = i + (N + 2) * j`
-*(Includes a 1-cell boundary padding layer for simpler boundary logic)*
+```powershell
+cmake -S . -B build
+cmake --build build --config Release
+```
 
----
+CMake copies `src/Shaders` and `assets` next to the built executable after each successful build, so the app can be launched from the build output directory.
 
-## 3. Boundary Handling
+## Run
 
-### Domain Boundaries (Walls)
-*   **Inflow (Left)**: Constant velocity injection ($u = U_{in}, v = 0$).
-*   **Outflow (Right)**: Zero-gradient (let flow leave freely) or Fixed Pressure ($p=0$).
-*   **Top/Bottom**: Free-slip (velocity parallel to wall) or No-slip (velocity = 0).
+macOS/Linux single-config builds:
 
-### Internal Obstacles (F1 Profile)
-The F1 profile is rasterized into the `s[]` array.
-*   **Advection Step**: If a backtrace lands in a solid cell, clamp to boundary or use fluid velocity (0).
-*   **Projection Step (Pressure)**:
-    *   For the divergence calculation: Treat solid cell velocity as 0 (No-slip).
-    *   For the pressure solve: Enforce $\frac{\partial p}{\partial n} = 0$ (Neumann BC) at solid fluid interfaces. This ensures no flux enters the solid.
+```bash
+cd build
+./OpenGL-CFD
+```
 
----
+Windows Visual Studio builds:
 
-## 4. Algorithm Overview (Stable Fluids)
+```powershell
+.\build\Release\OpenGL-CFD.exe
+```
 
-The solver implements Jos Stam's "Stable Fluids" algorithm, which consists of four major steps performed every frame:
+The default mesh path in the UI is `assets/car.gltf`. Press **Load Mesh** after startup to load and slice that model.
 
-1.  **Advection (Transport)**:
-    This step moves quantities (velocity, density) through the grid based on the velocity field. We use a **Semi-Lagrangian** approach: for each cell center, we trace the velocity field backwards in time to find where the fluid particle came from, and interpolate the value from that location. This method is unconditionally stable, allowing for larger time steps.
+## Controls
 
-2.  **Diffusion (Viscosity)**:
-    Diffusion simulates the fluid's resistance to flow (viscosity). It spreads velocity values to neighboring cells. We solve this using an implicit method (Jacobi iteration) to ensure stability.
+General:
 
-3.  **External Forces (Inflow)**:
-    We apply external forces, such as the continuous inflow of wind from the left side of the domain, and enforce boundary conditions (walls and obstacles).
+- **Escape**: close the application.
+- **Pause**: pause or resume simulation stepping.
+- **Time Step**: adjust the fixed simulation time step used each frame.
 
-4.  **Projection (Incompressibility)**:
-    Real fluids (like air at low speeds) are incompressible. The projection step ensures that mass is conserved (what flows in must flow out).
-    *   **Compute Divergence**: Calculate how much fluid is expanding or compressing in each cell.
-    *   **Solve Pressure**: Solve the Poisson equation ($\nabla^2 p = \nabla \cdot \mathbf{u}$) to find a pressure field that counteracts the divergence.
-    *   **Subtract Gradient**: Subtract the pressure gradient from the velocity field to make it divergence-free.
+Solver settings:
 
----
+- **Viscosity**: controls velocity diffusion.
+- **Diffusion**: controls dye diffusion.
+- **Inflow Velocity**: controls the left-boundary wind speed.
+- **Jacobi Iterations**: controls pressure and diffusion solver iterations.
+- **Diagnostics**: shows `dx`, `dy`, max/average divergence, CFL estimate, and pressure residual.
+- **Reset Obstacle**: restores the built-in NACA-like airfoil mask.
 
-## 5. Visualization & Shader Logic
+Visualization:
 
-The renderer uses OpenGL textures to upload grid data and display it on a full-screen quad.
+- **Dye**: shows injected dye/smoke density.
+- **Velocity**: shows velocity magnitude as a heatmap.
+- **Pressure**: shows the pressure field as a heatmap.
 
-### Shaders
+Geometry slicer:
 
-1.  **`FluidVisualization` Shader**
-    *   **Input**: Textures (`velocityXTexture`, `velocityYTexture`, `pressureTexture`, `solidMaskTexture`), Uniform (`displayMode`).
-    *   **Modes**:
-        *   *Speed Heatmap*: `color = colormap(length(vec2(u, v)))`
-        *   *Pressure*: `color = colormap(p)`
-        *   *Curl/Vorticity*: `color = blue_red_map( d(v)/dx - d(u)/dy )`
-        *   *Mask Overlay*: If `mask > 0.5`, output gray color (wing).
+- **File**: path to a `.gltf` or `.glb` file.
+- **Load Mesh**: loads the mesh and updates the obstacle mask.
+- **Show Preview Overlay**: draws the loaded mesh over the simulation.
+- **Wireframe**: toggles wireframe mesh preview.
+- **Slice Offset**: moves the slice plane.
+- **Thickness**: changes the slice band thickness.
+- **Position / Scale / Rotation**: transforms the mesh before slicing.
+- **Center on Grid**: moves the mesh to the solver domain center.
+- **Front / Top / Side**: applies orientation presets.
 
-2.  **`Particles` (Streamlines)**
-    *   **CPU**: Update a list of `Particle` positions using the current velocity grid (RK2 integration).
-    *   **GPU**: Render as `GL_POINTS` or `GL_LINES` with fading trails.
+## Screenshots
 
----
+Recommended screenshot path:
 
-## 6. Incremental Implementation Plan (2 Weeks)
+```text
+docs/screenshots/main-window.png
+```
 
-### Week 1: Core Solver & Basic Rendering
-*   **Day 1-2**: Project setup, Window, OpenGL boilerplate. Implement basic "Density Advection" to test the grid and Semi-Lagrangian backtrace.
-*   **Day 3-4**: Implement the full Velocity Solver (Advection + Project). Get a box of fluid swirling.
-*   **Day 5**: Add "Solid Mask" support. Implement the Jacobi solver adjustments for internal boundaries.
-*   **Day 6-7**: Debugging. Visualize Velocity and Pressure.
+![OpenGL-CFD main window](docs/screenshots/main-window.png)
 
-### Week 2: Simulation Features & Polish
-*   **Day 8**: Implement the "Inflow" boundary condition to simulate a wind tunnel.
-*   **Day 9**: Load/Rasterize the F1 geometry (simple polygon or distance check) into the grid. Support Angle of Attack rotation.
-*   **Day 10**: Implement Particle Streamlines (Lagrangian particles flowing through the Eulerian grid).
-*   **Day 11**: UI (ImGui) to tweak parameters (Viscosity, Speed, Angle).
-*   **Day 12-13**: Optimization and visual polish (Color palettes, nice rendering of the wing).
-*   **Day 14**: Final cleanup and documentation.
+On macOS, one way to capture it is:
+
+```bash
+mkdir -p docs/screenshots
+screencapture -x docs/screenshots/main-window.png
+```
+
+If macOS blocks capture, enable Screen Recording permission for the terminal or Codex app in **System Settings > Privacy & Security > Screen Recording**, then rerun the capture command.
+
+## Project Structure
+
+```text
+src/
+  Application.*          Window, OpenGL context, main loop, ImGui UI
+  FluidSolver.*          CPU 2D fluid simulation fields and solver steps
+  Renderer.*             OpenGL textures, shaders, mesh previews
+  Shader.h               Small shader compile/link helper
+  Geometry/
+    Mesh.*               OpenGL mesh wrapper
+    SceneImporter.*      glTF/glB import through TinyGLTF
+    Slicer.*             Mesh-to-obstacle-mask rendering pass
+  Shaders/
+    fluid.*              Simulation field visualization
+    mesh.*               Mesh preview rendering
+    slicer.*             Slice-mask rendering
+assets/
+  car.gltf               Demo vehicle mesh
+vendor/
+  glad/                  Vendored OpenGL loader
+```
+
+## Current Limitations
+
+- The solver is a simplified 2D Stable Fluids implementation, not a validated engineering CFD code.
+- It uses a colocated grid rather than a staggered MAC grid, so pressure/velocity coupling is limited.
+- Boundary handling around solid obstacles is approximate.
+- Mesh slicing produces a rasterized 2D mask from a slice band; it is not a robust watertight volume classifier.
+- Imported glTF scene node transforms, materials, and complex asset features are only partially handled.
+- There are no automated numerical validation tests yet.
+- Drag, lift, Reynolds number, and coefficient plots are not implemented.
+- Rendering uploads solver fields from CPU to GPU every frame; higher resolutions will need optimization.
+
+## Suggested Bachelor Project Scope
+
+A defensible bachelor project scope is:
+
+> A real-time educational OpenGL tool for visualizing 2D incompressible flow around airfoil and vehicle silhouettes.
+
+Strong additions for the thesis:
+
+- Add divergence and residual metrics before/after projection.
+- Add streamline or particle-trail rendering.
+- Add vorticity visualization.
+- Add benchmark scenes such as cylinder flow and lid-driven cavity.
+- Add CSV export for pressure, velocity, and solver performance.
+- Add basic drag/lift estimates with clear assumptions and limitations.

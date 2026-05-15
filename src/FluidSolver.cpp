@@ -3,7 +3,11 @@
 #include <cmath>
 
 FluidSolver::FluidSolver(int width, int height)
-    : m_Width(width), m_Height(height), m_Size(width * height)
+    : m_Width(width), m_Height(height), m_Size(width * height),
+      m_DomainWidth((height > 0) ? static_cast<float>(width) / static_cast<float>(height) : 1.0f),
+      m_DomainHeight(1.0f),
+      m_CellSizeX(m_DomainWidth / static_cast<float>(std::max(1, width - 2))),
+      m_CellSizeY(m_DomainHeight / static_cast<float>(std::max(1, height - 2)))
 {
     m_VelocityX.resize(m_Size, 0.0f);
     m_VelocityXPrev.resize(m_Size, 0.0f);
@@ -48,6 +52,9 @@ void FluidSolver::Step(float dt)
     Advect(1, m_VelocityX, m_VelocityXPrev, m_VelocityXPrev, m_VelocityYPrev, dt);
     Advect(2, m_VelocityY, m_VelocityYPrev, m_VelocityXPrev, m_VelocityYPrev, dt);
 
+    // Apply velocity sources before projection so the final field is corrected.
+    ApplyInflow();
+
     // Project again to keep it mass-conserving
     Project(m_VelocityX, m_VelocityY, m_Pressure, m_Divergence);
 
@@ -58,15 +65,14 @@ void FluidSolver::Step(float dt)
     std::swap(m_DyeDensity, m_DyeDensityPrev);
     Advect(0, m_DyeDensity, m_DyeDensityPrev, m_VelocityX, m_VelocityY, dt);
 
-    // Apply forces and inflow
-    ApplyInflow();
+    UpdateDiagnostics(dt);
 }
 
 void FluidSolver::Advect(int boundaryType, std::vector<float>& destField, const std::vector<float>& sourceField,
                         const std::vector<float>& velocityX, const std::vector<float>& velocityY, float deltaTime)
 {
-    float dt0_x = deltaTime * (m_Width - 2);
-    float dt0_y = deltaTime * (m_Height - 2);
+    float dt0_x = deltaTime / m_CellSizeX;
+    float dt0_y = deltaTime / m_CellSizeY;
 
     for (int j = 1; j < m_Height - 1; j++) {
         for (int i = 1; i < m_Width - 1; i++) {
@@ -109,8 +115,9 @@ void FluidSolver::Advect(int boundaryType, std::vector<float>& destField, const 
 
 void FluidSolver::Diffuse(int boundaryType, std::vector<float>& destField, const std::vector<float>& sourceField, float diffRate, float deltaTime)
 {
-    // Diffusion coefficient used by the Gauss-Seidel/Jacobi relaxation
-    float diffusionCoefficient = deltaTime * diffRate * (m_Width - 2) * (m_Height - 2);
+    float diffusionCoefficientX = deltaTime * diffRate / (m_CellSizeX * m_CellSizeX);
+    float diffusionCoefficientY = deltaTime * diffRate / (m_CellSizeY * m_CellSizeY);
+    float denominator = 1.0f + 2.0f * diffusionCoefficientX + 2.0f * diffusionCoefficientY;
 
     for (int k = 0; k < m_Iterations; k++) {
         for (int j = 1; j < m_Height - 1; j++) {
@@ -138,8 +145,10 @@ void FluidSolver::Diffuse(int boundaryType, std::vector<float>& destField, const
                     if (m_SolidMask[GetIndex(i, j + 1)] > 0.0f) valTop    = 0.0f;
                 }
 
-                // Jacobi iteration step
-                destField[GetIndex(i, j)] = (sourceField[GetIndex(i, j)] + diffusionCoefficient * (valLeft + valRight + valBottom + valTop)) / (1 + 4 * diffusionCoefficient);
+                destField[GetIndex(i, j)] =
+                    (sourceField[GetIndex(i, j)] +
+                     diffusionCoefficientX * (valLeft + valRight) +
+                     diffusionCoefficientY * (valBottom + valTop)) / denominator;
             }
         }
         SetBoundaries(boundaryType, destField);
@@ -148,7 +157,11 @@ void FluidSolver::Diffuse(int boundaryType, std::vector<float>& destField, const
 
 void FluidSolver::Project(std::vector<float>& velocX, std::vector<float>& velocY, std::vector<float>& pressure, std::vector<float>& divergence)
 {
-    float h = 1.0f / m_Width;
+    float invDx = 1.0f / m_CellSizeX;
+    float invDy = 1.0f / m_CellSizeY;
+    float invDx2 = invDx * invDx;
+    float invDy2 = invDy * invDy;
+    float pressureDenominator = 2.0f * (invDx2 + invDy2);
 
     // Divergence
     for (int j = 1; j < m_Height - 1; j++) {
@@ -160,8 +173,9 @@ void FluidSolver::Project(std::vector<float>& velocX, std::vector<float>& velocY
                 continue;
             }
 
-            divergence[GetIndex(i, j)] = -0.5f * h * (velocX[GetIndex(i + 1, j)] - velocX[GetIndex(i - 1, j)] +
-                                                velocY[GetIndex(i, j + 1)] - velocY[GetIndex(i, j - 1)]);
+            divergence[GetIndex(i, j)] =
+                0.5f * (velocX[GetIndex(i + 1, j)] - velocX[GetIndex(i - 1, j)]) * invDx +
+                0.5f * (velocY[GetIndex(i, j + 1)] - velocY[GetIndex(i, j - 1)]) * invDy;
             pressure[GetIndex(i, j)] = 0;
         }
     }
@@ -182,7 +196,10 @@ void FluidSolver::Project(std::vector<float>& velocX, std::vector<float>& velocY
                 float pBottom = (m_SolidMask[GetIndex(i, j - 1)] > 0.0f) ? pressure[GetIndex(i, j)] : pressure[GetIndex(i, j - 1)];
                 float pTop    = (m_SolidMask[GetIndex(i, j + 1)] > 0.0f) ? pressure[GetIndex(i, j)] : pressure[GetIndex(i, j + 1)];
 
-                pressure[GetIndex(i, j)] = (divergence[GetIndex(i, j)] + pLeft + pRight + pBottom + pTop) / 4.0f;
+                pressure[GetIndex(i, j)] =
+                    ((pLeft + pRight) * invDx2 +
+                     (pBottom + pTop) * invDy2 -
+                     divergence[GetIndex(i, j)]) / pressureDenominator;
             }
         }
         SetBoundaries(3, pressure);
@@ -203,13 +220,77 @@ void FluidSolver::Project(std::vector<float>& velocX, std::vector<float>& velocY
             float pBottom = (m_SolidMask[GetIndex(i, j - 1)] > 0.0f) ? pressure[GetIndex(i, j)] : pressure[GetIndex(i, j - 1)];
             float pTop    = (m_SolidMask[GetIndex(i, j + 1)] > 0.0f) ? pressure[GetIndex(i, j)] : pressure[GetIndex(i, j + 1)];
 
-            velocX[GetIndex(i, j)] -= 0.5f * (pRight - pLeft) / h;
-            velocY[GetIndex(i, j)] -= 0.5f * (pTop - pBottom) / h;
+            velocX[GetIndex(i, j)] -= 0.5f * (pRight - pLeft) * invDx;
+            velocY[GetIndex(i, j)] -= 0.5f * (pTop - pBottom) * invDy;
         }
     }
 
     SetBoundaries(1, velocX);
     SetBoundaries(2, velocY);
+
+    m_Diagnostics.pressureResidual = CalculatePressureResidual(pressure, divergence);
+}
+
+void FluidSolver::UpdateDiagnostics(float deltaTime)
+{
+    float invDx = 1.0f / m_CellSizeX;
+    float invDy = 1.0f / m_CellSizeY;
+
+    float divergenceSum = 0.0f;
+    float maxDivergence = 0.0f;
+    float maxCfl = 0.0f;
+    int fluidCellCount = 0;
+
+    for (int j = 1; j < m_Height - 1; j++) {
+        for (int i = 1; i < m_Width - 1; i++) {
+            int idx = GetIndex(i, j);
+            if (m_SolidMask[idx] > 0.0f) continue;
+
+            float divergence =
+                0.5f * (m_VelocityX[GetIndex(i + 1, j)] - m_VelocityX[GetIndex(i - 1, j)]) * invDx +
+                0.5f * (m_VelocityY[GetIndex(i, j + 1)] - m_VelocityY[GetIndex(i, j - 1)]) * invDy;
+            float absDivergence = std::abs(divergence);
+            divergenceSum += absDivergence;
+            maxDivergence = std::max(maxDivergence, absDivergence);
+
+            float localCfl = deltaTime * (std::abs(m_VelocityX[idx]) * invDx + std::abs(m_VelocityY[idx]) * invDy);
+            maxCfl = std::max(maxCfl, localCfl);
+            fluidCellCount++;
+        }
+    }
+
+    m_Diagnostics.maxDivergence = maxDivergence;
+    m_Diagnostics.averageDivergence = (fluidCellCount > 0) ? divergenceSum / static_cast<float>(fluidCellCount) : 0.0f;
+    m_Diagnostics.cfl = maxCfl;
+}
+
+float FluidSolver::CalculatePressureResidual(const std::vector<float>& pressure, const std::vector<float>& divergence) const
+{
+    float invDx = 1.0f / m_CellSizeX;
+    float invDy = 1.0f / m_CellSizeY;
+    float invDx2 = invDx * invDx;
+    float invDy2 = invDy * invDy;
+    float maxResidual = 0.0f;
+
+    for (int j = 1; j < m_Height - 1; j++) {
+        for (int i = 1; i < m_Width - 1; i++) {
+            int idx = GetIndex(i, j);
+            if (m_SolidMask[idx] > 0.0f) continue;
+
+            float pCenter = pressure[idx];
+            float pLeft   = (m_SolidMask[GetIndex(i - 1, j)] > 0.0f) ? pCenter : pressure[GetIndex(i - 1, j)];
+            float pRight  = (m_SolidMask[GetIndex(i + 1, j)] > 0.0f) ? pCenter : pressure[GetIndex(i + 1, j)];
+            float pBottom = (m_SolidMask[GetIndex(i, j - 1)] > 0.0f) ? pCenter : pressure[GetIndex(i, j - 1)];
+            float pTop    = (m_SolidMask[GetIndex(i, j + 1)] > 0.0f) ? pCenter : pressure[GetIndex(i, j + 1)];
+
+            float laplacian =
+                (pLeft - 2.0f * pCenter + pRight) * invDx2 +
+                (pBottom - 2.0f * pCenter + pTop) * invDy2;
+            maxResidual = std::max(maxResidual, std::abs(laplacian - divergence[idx]));
+        }
+    }
+
+    return maxResidual;
 }
 
 void FluidSolver::SetBoundaries(int boundaryType, std::vector<float>& field)
@@ -226,6 +307,12 @@ void FluidSolver::SetBoundaries(int boundaryType, std::vector<float>& field)
              // Special case for Pressure: Fixed pressure at outflow (Right wall)
             field[GetIndex(0, j)] = field[GetIndex(1, j)];
             field[GetIndex(m_Width - 1, j)] = 0.0f;
+        } else if (!m_FrontalSource && boundaryType == 1) {
+            field[GetIndex(0, j)] = m_InflowVelocity;
+            field[GetIndex(m_Width - 1, j)] = field[GetIndex(m_Width - 2, j)];
+        } else if (!m_FrontalSource && boundaryType == 2) {
+            field[GetIndex(0, j)] = 0.0f;
+            field[GetIndex(m_Width - 1, j)] = field[GetIndex(m_Width - 2, j)];
         } else {
             field[GetIndex(0, j)] = field[GetIndex(1, j)];
             field[GetIndex(m_Width - 1, j)] = field[GetIndex(m_Width - 2, j)];
@@ -277,9 +364,7 @@ void FluidSolver::ApplyInflow()
     // Override left boundary for wind tunnel effect
     for (int j = 1; j < m_Height - 1; j++) {
         m_VelocityX[GetIndex(0, j)] = m_InflowVelocity;
-        m_VelocityX[GetIndex(1, j)] = m_InflowVelocity;
         m_VelocityY[GetIndex(0, j)] = 0.0f;
-        m_VelocityY[GetIndex(1, j)] = 0.0f;
 
         // Emitter
         if (j > m_Height * 0.45f && j < m_Height * 0.55f) {

@@ -187,6 +187,14 @@ void Application::RenderUI()
                 ImGui::SliderFloat("Inflow Velocity", &m_Solver->m_InflowVelocity, 0.0f, 5.0f);
                 ImGui::SliderInt("Jacobi Iterations", &m_Solver->m_Iterations, 1, 100);
 
+                const FluidSolver::Diagnostics& diagnostics = m_Solver->GetDiagnostics();
+                ImGui::SeparatorText("Diagnostics");
+                ImGui::Text("Cell Size: dx %.6f, dy %.6f", m_Solver->GetCellSizeX(), m_Solver->GetCellSizeY());
+                ImGui::Text("Divergence max %.6f", diagnostics.maxDivergence);
+                ImGui::Text("Divergence avg %.6f", diagnostics.averageDivergence);
+                ImGui::Text("CFL %.3f", diagnostics.cfl);
+                ImGui::Text("Pressure residual %.6f", diagnostics.pressureResidual);
+
                 if (ImGui::Button("Reset Obstacle")) {
                     m_Solver->InitObstacle();
                 }
