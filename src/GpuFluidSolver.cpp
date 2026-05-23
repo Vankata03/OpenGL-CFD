@@ -124,6 +124,8 @@ void GpuFluidSolver::InitTextures()
     m_DyeSourceTexture = CreateTexture(TextureFormat::Scalar);
     m_DivergenceTexture = CreateTexture(TextureFormat::Scalar);
     m_SolidMaskTexture = CreateTexture(TextureFormat::Scalar);
+    m_ForceTexture = CreateTexture(TextureFormat::Velocity);
+    InitReductionTextures();
 }
 
 void GpuFluidSolver::InitFramebuffers()
@@ -145,6 +147,8 @@ void GpuFluidSolver::LoadShaders()
     m_AdvectVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/advect_velocity.frag");
     m_AdvectScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/advect_scalar.frag");
     m_ApplySourcesShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/apply_sources.frag");
+    m_ForceShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/force.frag");
+    m_ReduceSumShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/reduce_sum.frag");
 }
 
 void GpuFluidSolver::DestroyResources()
@@ -159,6 +163,8 @@ void GpuFluidSolver::DestroyResources()
     glDeleteTextures(1, &m_DyeSourceTexture);
     glDeleteTextures(1, &m_DivergenceTexture);
     glDeleteTextures(1, &m_SolidMaskTexture);
+    glDeleteTextures(1, &m_ForceTexture);
+    glDeleteTextures(2, m_ReductionTextures);
     glDeleteProgram(m_ClearScalarShader.ID);
     glDeleteProgram(m_ClearVelocityShader.ID);
     glDeleteProgram(m_CopyVelocityShader.ID);
@@ -171,9 +177,16 @@ void GpuFluidSolver::DestroyResources()
     glDeleteProgram(m_AdvectVelocityShader.ID);
     glDeleteProgram(m_AdvectScalarShader.ID);
     glDeleteProgram(m_ApplySourcesShader.ID);
+    glDeleteProgram(m_ForceShader.ID);
+    glDeleteProgram(m_ReduceSumShader.ID);
 }
 
 GLuint GpuFluidSolver::CreateTexture(TextureFormat format) const
+{
+    return CreateSizedTexture(format, m_Width, m_Height);
+}
+
+GLuint GpuFluidSolver::CreateSizedTexture(TextureFormat format, int width, int height) const
 {
     GLuint texture = 0;
     glGenTextures(1, &texture);
@@ -184,12 +197,20 @@ GLuint GpuFluidSolver::CreateTexture(TextureFormat format) const
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
     if (format == TextureFormat::Velocity) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, m_Width, m_Height, 0, GL_RG, GL_FLOAT, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, width, height, 0, GL_RG, GL_FLOAT, nullptr);
     } else {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, m_Width, m_Height, 0, GL_RED, GL_FLOAT, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, width, height, 0, GL_RED, GL_FLOAT, nullptr);
     }
 
     return texture;
+}
+
+void GpuFluidSolver::InitReductionTextures()
+{
+    m_ReductionWidth = m_Width;
+    m_ReductionHeight = m_Height;
+    m_ReductionTextures[0] = CreateSizedTexture(TextureFormat::Velocity, m_ReductionWidth, m_ReductionHeight);
+    m_ReductionTextures[1] = CreateSizedTexture(TextureFormat::Velocity, m_ReductionWidth, m_ReductionHeight);
 }
 
 void GpuFluidSolver::ClearScalar(GLuint texture, float value)
@@ -227,6 +248,84 @@ void GpuFluidSolver::RenderToTexture(GLuint texture, Shader& shader)
     DrawFullscreenQuad();
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
     glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+}
+
+void GpuFluidSolver::RenderReduction(GLuint source, GLuint destination, int sourceWidth, int sourceHeight, int destinationWidth, int destinationHeight)
+{
+    GLint previousFramebuffer = 0;
+    GLint previousViewport[4] = { 0, 0, 0, 0 };
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv(GL_VIEWPORT, previousViewport);
+
+    const GLenum singleAttachment = GL_COLOR_ATTACHMENT0;
+    glBindFramebuffer(GL_FRAMEBUFFER, m_FBO);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, destination, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+    glDrawBuffers(1, &singleAttachment);
+    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        std::cerr << "GPU solver reduction framebuffer is incomplete\n";
+    }
+    glViewport(0, 0, destinationWidth, destinationHeight);
+
+    m_ReduceSumShader.use();
+    BindTexture(m_ReduceSumShader, "sourceTexture", source, 0);
+    m_ReduceSumShader.setIVec2("sourceSize", sourceWidth, sourceHeight);
+    DrawFullscreenQuad();
+
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+    glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+}
+
+void GpuFluidSolver::ComputeForceEstimates()
+{
+    m_ForceShader.use();
+    BindCommonUniforms(m_ForceShader, 0.0f);
+    BindTexture(m_ForceShader, "velocityTexture", m_Velocity[0], 0);
+    BindTexture(m_ForceShader, "pressureTexture", m_Pressure[0], 1);
+    BindTexture(m_ForceShader, "solidMaskTexture", m_SolidMaskTexture, 2);
+    RenderToTexture(m_ForceTexture, m_ForceShader);
+
+    GLuint source = m_ForceTexture;
+    int sourceWidth = m_Width;
+    int sourceHeight = m_Height;
+    int ping = 0;
+
+    while (sourceWidth > 1 || sourceHeight > 1) {
+        const int destinationWidth = std::max(1, (sourceWidth + 1) / 2);
+        const int destinationHeight = std::max(1, (sourceHeight + 1) / 2);
+        const GLuint destination = m_ReductionTextures[ping];
+
+        RenderReduction(source, destination, sourceWidth, sourceHeight, destinationWidth, destinationHeight);
+
+        source = destination;
+        sourceWidth = destinationWidth;
+        sourceHeight = destinationHeight;
+        ping = 1 - ping;
+    }
+
+    GLint previousFramebuffer = 0;
+    GLint previousViewport[4] = { 0, 0, 0, 0 };
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv(GL_VIEWPORT, previousViewport);
+
+    const GLenum singleAttachment = GL_COLOR_ATTACHMENT0;
+    float force[2] = { 0.0f, 0.0f };
+    glBindFramebuffer(GL_FRAMEBUFFER, m_FBO);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, source, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+    glDrawBuffers(1, &singleAttachment);
+    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        std::cerr << "GPU solver force readback framebuffer is incomplete\n";
+    }
+    glViewport(0, 0, 1, 1);
+    glReadPixels(0, 0, 1, 1, GL_RG, GL_FLOAT, force);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+    glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+
+    m_ForceDiagnostics = BuildForceDiagnostics(force[0], force[1], m_ReferenceDensity, m_InflowVelocity, m_ReferenceLength);
 }
 
 void GpuFluidSolver::CopyVelocity(GLuint sourceTexture, GLuint targetTexture)
@@ -420,5 +519,5 @@ void GpuFluidSolver::UpdateReducedMetricsIfNeeded(float)
     m_Diagnostics.maxDivergence = 0.0f;
     m_Diagnostics.averageDivergence = 0.0f;
     m_Diagnostics.pressureResidual = 0.0f;
-    m_ForceDiagnostics = BuildForceDiagnostics(0.0f, 0.0f, m_ReferenceDensity, m_InflowVelocity, m_ReferenceLength);
+    ComputeForceEstimates();
 }

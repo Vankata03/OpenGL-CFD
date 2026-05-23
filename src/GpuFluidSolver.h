@@ -56,9 +56,13 @@ private:
     void LoadShaders();
     void DestroyResources();
     GLuint CreateTexture(TextureFormat format) const;
+    GLuint CreateSizedTexture(TextureFormat format, int width, int height) const;
     void ClearScalar(GLuint texture, float value);
     void ClearVelocity(GLuint texture, float x, float y);
     void RenderToTexture(GLuint texture, Shader& shader);
+    void InitReductionTextures();
+    void ComputeForceEstimates();
+    void RenderReduction(GLuint source, GLuint destination, int sourceWidth, int sourceHeight, int destinationWidth, int destinationHeight);
     void CopyVelocity(GLuint sourceTexture, GLuint targetTexture);
     void CopyScalar(GLuint sourceTexture, GLuint targetTexture);
     void DrawFullscreenQuad() const;
@@ -100,6 +104,10 @@ private:
     GLuint m_DyeSourceTexture = 0;
     GLuint m_DivergenceTexture = 0;
     GLuint m_SolidMaskTexture = 0;
+    GLuint m_ForceTexture = 0;
+    GLuint m_ReductionTextures[2] = { 0, 0 };
+    int m_ReductionWidth = 1;
+    int m_ReductionHeight = 1;
 
     Shader m_ClearScalarShader;
     Shader m_ClearVelocityShader;
@@ -113,4 +121,6 @@ private:
     Shader m_AdvectVelocityShader;
     Shader m_AdvectScalarShader;
     Shader m_ApplySourcesShader;
+    Shader m_ForceShader;
+    Shader m_ReduceSumShader;
 };
