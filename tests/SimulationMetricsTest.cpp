@@ -41,6 +41,11 @@ int main()
         return 1;
     }
 
+    if (!NearlyEqual(CalculateForceCoefficient(4.0f, 0.0f, 2.0f, 0.5f), 0.0f, 0.0001f)) {
+        std::cerr << "Expected zero coefficient when density is zero\n";
+        return 1;
+    }
+
     if (!NearlyEqual(CalculateForceCoefficient(4.0f, 1.0f, 2.0f, 0.0f), 0.0f, 0.0001f)) {
         std::cerr << "Expected zero coefficient when reference length is zero\n";
         return 1;
