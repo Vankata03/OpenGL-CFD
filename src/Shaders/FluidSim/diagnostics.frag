@@ -19,6 +19,14 @@ float Solid(ivec2 cell)
     return texelFetch(solidMaskTexture, ClampCell(cell), 0).r;
 }
 
+vec2 Velocity(ivec2 cell)
+{
+    if (Solid(cell) > 0.5) {
+        return vec2(0.0);
+    }
+    return texelFetch(velocityTexture, ClampCell(cell), 0).rg;
+}
+
 float PressureNeumann(ivec2 neighbor, ivec2 center)
 {
     float centerPressure = texelFetch(pressureTexture, center, 0).r;
@@ -37,8 +45,12 @@ void main()
     }
 
     vec2 velocity = texelFetch(velocityTexture, cell, 0).rg;
-    float signedDivergence = texelFetch(divergenceTexture, cell, 0).r;
-    float divergence = abs(signedDivergence);
+    vec2 left = Velocity(cell + ivec2(-1, 0));
+    vec2 right = Velocity(cell + ivec2(1, 0));
+    vec2 bottom = Velocity(cell + ivec2(0, -1));
+    vec2 top = Velocity(cell + ivec2(0, 1));
+    float currentDivergence = 0.5 * (right.x - left.x) / cellSize.x + 0.5 * (top.y - bottom.y) / cellSize.y;
+    float divergence = abs(currentDivergence);
     float cfl = deltaTime * (abs(velocity.x) / cellSize.x + abs(velocity.y) / cellSize.y);
 
     float invDx = 1.0 / cellSize.x;
@@ -49,7 +61,7 @@ void main()
     float laplacian =
         (PressureNeumann(cell + ivec2(-1, 0), cell) - 2.0 * pCenter + PressureNeumann(cell + ivec2(1, 0), cell)) * invDx2 +
         (PressureNeumann(cell + ivec2(0, -1), cell) - 2.0 * pCenter + PressureNeumann(cell + ivec2(0, 1), cell)) * invDy2;
-    float residual = abs(laplacian - signedDivergence);
+    float residual = abs(laplacian - texelFetch(divergenceTexture, cell, 0).r);
 
     FragColor = vec4(divergence, divergence, cfl, residual);
 }
