@@ -1,13 +1,13 @@
 # OpenGL-CFD
 
-Interactive 2D incompressible flow visualization around simple obstacles and imported glTF geometry. The app combines a CPU Stable Fluids-style solver with an OpenGL renderer, Dear ImGui controls, and a mesh slicer that turns a 3D model cross-section into a 2D obstacle mask.
+Interactive 2D incompressible flow visualization around simple obstacles and imported glTF geometry. The app combines an OpenGL 3.3 GPU solver, Dear ImGui controls, and a mesh slicer that turns a 3D model cross-section into a 2D obstacle mask. The CPU solver remains as a reference implementation for tests.
 
 This is an educational real-time visualization project. It is not a validated production CFD solver.
 
 ## Features
 
-- 2D velocity, pressure, dye, and solid-mask simulation fields.
-- Semi-Lagrangian advection, implicit diffusion, and pressure projection.
+- OpenGL 3.3 fragment-shader fluid simulation using floating-point textures and framebuffer ping-pong passes.
+- Throttled GPU readback for diagnostics and educational drag/lift estimates.
 - Wind-tunnel style inflow from the left side of the domain.
 - Built-in NACA-like airfoil obstacle reset.
 - glTF/glB mesh loading through TinyGLTF.
@@ -147,8 +147,8 @@ vendor/
 - Mesh slicing produces a rasterized 2D mask from a slice band; it is not a robust watertight volume classifier.
 - Imported glTF scene node transforms, materials, and complex asset features are only partially handled.
 - There are no automated numerical validation tests yet.
-- Drag, lift, Reynolds number, and coefficient plots are not implemented.
-- Rendering uploads solver fields from CPU to GPU every frame; higher resolutions will need optimization.
+- Drag, lift, Cd, and Cl are educational estimates from the 2D pressure/velocity fields, not validated aerodynamic measurements.
+- The interactive solver keeps simulation fields on the GPU, but diagnostics and force estimates still use small throttled readbacks that can affect frame pacing if updated too frequently.
 
 ## Suggested Bachelor Project Scope
 
