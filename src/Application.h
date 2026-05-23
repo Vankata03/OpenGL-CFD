@@ -6,7 +6,7 @@
 
 struct GLFWwindow;
 
-class FluidSolver;
+class GpuFluidSolver;
 class Renderer;
 class Mesh;
 class Slicer;
@@ -33,7 +33,7 @@ private:
     int m_WindowHeight;
     std::string m_Title;
 
-    std::unique_ptr<FluidSolver> m_Solver;
+    std::unique_ptr<GpuFluidSolver> m_Solver;
     std::unique_ptr<Renderer> m_Renderer;
     std::unique_ptr<Mesh> m_Mesh;
     std::unique_ptr<Slicer> m_Slicer;

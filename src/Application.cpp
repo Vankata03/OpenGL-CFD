@@ -1,5 +1,5 @@
 #include "Application.h"
-#include "FluidSolver.h"
+#include "GpuFluidSolver.h"
 #include "Renderer.h"
 #include "Geometry/Slicer.h"
 #include "Geometry/SceneImporter.h"
@@ -19,7 +19,7 @@ Application::Application(const std::string& title, int width, int height)
 {
     Init();
 
-    m_Solver = std::make_unique<FluidSolver>(256, 128);
+    m_Solver = std::make_unique<GpuFluidSolver>(256, 128);
     m_Renderer = std::make_unique<Renderer>();
     m_Slicer = std::make_unique<Slicer>(256, 128);
 }
@@ -187,13 +187,23 @@ void Application::RenderUI()
                 ImGui::SliderFloat("Inflow Velocity", &m_Solver->m_InflowVelocity, 0.0f, 5.0f);
                 ImGui::SliderInt("Jacobi Iterations", &m_Solver->m_Iterations, 1, 100);
 
-                const FluidSolver::Diagnostics& diagnostics = m_Solver->GetDiagnostics();
+                const GpuFluidSolver::Diagnostics& diagnostics = m_Solver->GetDiagnostics();
                 ImGui::SeparatorText("Diagnostics");
                 ImGui::Text("Cell Size: dx %.6f, dy %.6f", m_Solver->GetCellSizeX(), m_Solver->GetCellSizeY());
                 ImGui::Text("Divergence max %.6f", diagnostics.maxDivergence);
                 ImGui::Text("Divergence avg %.6f", diagnostics.averageDivergence);
                 ImGui::Text("CFL %.3f", diagnostics.cfl);
                 ImGui::Text("Pressure residual %.6f", diagnostics.pressureResidual);
+
+                const ForceDiagnostics& forces = m_Solver->GetForceDiagnostics();
+                ImGui::SeparatorText("Force Estimates");
+                ImGui::SliderFloat("Reference Density", &m_Solver->m_ReferenceDensity, 0.1f, 5.0f, "%.3f");
+                ImGui::SliderFloat("Reference Length", &m_Solver->m_ReferenceLength, 0.01f, 2.0f, "%.3f");
+                ImGui::SliderInt("Metrics Interval", &m_Solver->m_DiagnosticsUpdateInterval, 1, 60);
+                ImGui::Text("Drag estimate %.6f", forces.drag);
+                ImGui::Text("Lift estimate %.6f", forces.lift);
+                ImGui::Text("Cd estimate %.6f", forces.dragCoefficient);
+                ImGui::Text("Cl estimate %.6f", forces.liftCoefficient);
 
                 if (ImGui::Button("Reset Obstacle")) {
                     m_Solver->InitObstacle();
