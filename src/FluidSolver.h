@@ -1,15 +1,12 @@
 #pragma once
 
+#include "SimulationMetrics.h"
+
 #include <vector>
 
 class FluidSolver {
 public:
-    struct Diagnostics {
-        float maxDivergence = 0.0f;
-        float averageDivergence = 0.0f;
-        float cfl = 0.0f;
-        float pressureResidual = 0.0f;
-    };
+    using Diagnostics = FlowDiagnostics;
 
     FluidSolver(int width, int height);
     ~FluidSolver();

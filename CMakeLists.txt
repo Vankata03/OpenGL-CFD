@@ -100,3 +100,9 @@ add_executable(FluidSolverDiagnosticsTest
 )
 target_include_directories(FluidSolverDiagnosticsTest PRIVATE src)
 add_test(NAME FluidSolverDiagnosticsTest COMMAND FluidSolverDiagnosticsTest)
+
+add_executable(SimulationMetricsTest
+    tests/SimulationMetricsTest.cpp
+)
+target_include_directories(SimulationMetricsTest PRIVATE src)
+add_test(NAME SimulationMetricsTest COMMAND SimulationMetricsTest)
