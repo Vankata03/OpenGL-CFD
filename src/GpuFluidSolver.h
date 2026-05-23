@@ -1,0 +1,92 @@
+#pragma once
+
+#include "Shader.h"
+#include "SimulationMetrics.h"
+
+#include <glad/glad.h>
+
+#include <array>
+#include <vector>
+
+class GpuFluidSolver {
+public:
+    using Diagnostics = FlowDiagnostics;
+
+    GpuFluidSolver(int width, int height);
+    ~GpuFluidSolver();
+
+    GpuFluidSolver(const GpuFluidSolver&) = delete;
+    GpuFluidSolver& operator=(const GpuFluidSolver&) = delete;
+
+    void Step(float deltaTime);
+    void InitObstacle();
+    void SetObstacleMask(const std::vector<float>& mask);
+
+    int GetWidth() const { return m_Width; }
+    int GetHeight() const { return m_Height; }
+    float GetCellSizeX() const { return m_CellSizeX; }
+    float GetCellSizeY() const { return m_CellSizeY; }
+    const Diagnostics& GetDiagnostics() const { return m_Diagnostics; }
+    const ForceDiagnostics& GetForceDiagnostics() const { return m_ForceDiagnostics; }
+
+    GLuint GetVelocityTexture() const { return m_Velocity[0]; }
+    GLuint GetPressureTexture() const { return m_Pressure[0]; }
+    GLuint GetDyeTexture() const { return m_Dye[0]; }
+    GLuint GetSolidMaskTexture() const { return m_SolidMaskTexture; }
+
+    float m_Viscosity = 0.000133f;
+    float m_Diffusion = 0.0f;
+    float m_InflowVelocity = 1.6f;
+    float m_DyeDecay = 0.01f;
+    float m_ReferenceDensity = 1.0f;
+    float m_ReferenceLength = 0.25f;
+    int m_DiagnosticsUpdateInterval = 10;
+    bool m_FrontalSource = false;
+    int m_Iterations = 40;
+
+private:
+    enum class TextureFormat {
+        Scalar,
+        Velocity
+    };
+
+    void InitRenderData();
+    void InitTextures();
+    void InitFramebuffers();
+    void LoadShaders();
+    void DestroyResources();
+    GLuint CreateTexture(TextureFormat format) const;
+    void ClearScalar(GLuint texture, float value);
+    void ClearVelocity(GLuint texture, float x, float y);
+    void RenderToTexture(GLuint texture, Shader& shader);
+    void DrawFullscreenQuad() const;
+    void Swap(GLuint (&textures)[2]);
+    void BindCommonUniforms(Shader& shader, float deltaTime);
+    void UpdateReducedMetricsIfNeeded(float deltaTime);
+
+private:
+    int m_Width = 0;
+    int m_Height = 0;
+    int m_Size = 0;
+    float m_DomainWidth = 1.0f;
+    float m_DomainHeight = 1.0f;
+    float m_CellSizeX = 1.0f;
+    float m_CellSizeY = 1.0f;
+    int m_FrameIndex = 0;
+
+    Diagnostics m_Diagnostics;
+    ForceDiagnostics m_ForceDiagnostics;
+
+    GLuint m_QuadVAO = 0;
+    GLuint m_QuadVBO = 0;
+    GLuint m_FBO = 0;
+
+    GLuint m_Velocity[2] = { 0, 0 };
+    GLuint m_Pressure[2] = { 0, 0 };
+    GLuint m_Dye[2] = { 0, 0 };
+    GLuint m_DivergenceTexture = 0;
+    GLuint m_SolidMaskTexture = 0;
+
+    Shader m_ClearScalarShader;
+    Shader m_ClearVelocityShader;
+};
