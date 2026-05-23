@@ -36,7 +36,8 @@ void main()
 
     normal = normalize(normal);
     vec2 velocity = texelFetch(velocityTexture, cell, 0).rg;
-    vec2 pressureForce = texelFetch(pressureTexture, cell, 0).r * normal;
-    vec2 shearEstimate = -viscosity * velocity / max(max(cellSize.x, cellSize.y), 0.000001);
+    // Report force on the obstacle; normal points from the solid into the fluid.
+    vec2 pressureForce = -texelFetch(pressureTexture, cell, 0).r * normal;
+    vec2 shearEstimate = viscosity * velocity / max(max(cellSize.x, cellSize.y), 0.000001);
     FragColor = pressureForce + shearEstimate;
 }
