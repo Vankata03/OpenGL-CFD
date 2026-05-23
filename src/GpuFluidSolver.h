@@ -86,6 +86,7 @@ private:
     int m_Width = 0;
     int m_Height = 0;
     int m_Size = 0;
+    int m_FluidCellCount = 1;
     float m_DomainWidth = 1.0f;
     float m_DomainHeight = 1.0f;
     float m_CellSizeX = 1.0f;

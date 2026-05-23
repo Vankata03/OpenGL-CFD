@@ -8,18 +8,24 @@ uniform sampler2D solidMaskTexture;
 uniform vec2 cellSize;
 uniform float deltaTime;
 
-float Solid(ivec2 cell)
-{
-    ivec2 gridSize = textureSize(solidMaskTexture, 0);
-    ivec2 clampedCell = clamp(cell, ivec2(0), gridSize - ivec2(1));
-    return texelFetch(solidMaskTexture, clampedCell, 0).r;
-}
-
-float Pressure(ivec2 cell)
+ivec2 ClampCell(ivec2 cell)
 {
     ivec2 gridSize = textureSize(pressureTexture, 0);
-    ivec2 clampedCell = clamp(cell, ivec2(0), gridSize - ivec2(1));
-    return texelFetch(pressureTexture, clampedCell, 0).r;
+    return clamp(cell, ivec2(0), gridSize - ivec2(1));
+}
+
+float Solid(ivec2 cell)
+{
+    return texelFetch(solidMaskTexture, ClampCell(cell), 0).r;
+}
+
+float PressureNeumann(ivec2 neighbor, ivec2 center)
+{
+    float centerPressure = texelFetch(pressureTexture, center, 0).r;
+    if (Solid(neighbor) > 0.5) {
+        return centerPressure;
+    }
+    return texelFetch(pressureTexture, ClampCell(neighbor), 0).r;
 }
 
 void main()
@@ -39,10 +45,10 @@ void main()
     float invDy = 1.0 / cellSize.y;
     float invDx2 = invDx * invDx;
     float invDy2 = invDy * invDy;
-    float pCenter = Pressure(cell);
+    float pCenter = texelFetch(pressureTexture, cell, 0).r;
     float laplacian =
-        (Pressure(cell + ivec2(-1, 0)) - 2.0 * pCenter + Pressure(cell + ivec2(1, 0))) * invDx2 +
-        (Pressure(cell + ivec2(0, -1)) - 2.0 * pCenter + Pressure(cell + ivec2(0, 1))) * invDy2;
+        (PressureNeumann(cell + ivec2(-1, 0), cell) - 2.0 * pCenter + PressureNeumann(cell + ivec2(1, 0), cell)) * invDx2 +
+        (PressureNeumann(cell + ivec2(0, -1), cell) - 2.0 * pCenter + PressureNeumann(cell + ivec2(0, 1), cell)) * invDy2;
     float residual = abs(laplacian - signedDivergence);
 
     FragColor = vec4(divergence, divergence, cfl, residual);

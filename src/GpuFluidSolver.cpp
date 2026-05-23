@@ -7,6 +7,7 @@
 
 GpuFluidSolver::GpuFluidSolver(int width, int height)
     : m_Width(width), m_Height(height), m_Size(width * height),
+      m_FluidCellCount(std::max(1, width * height)),
       m_DomainWidth((height > 0) ? static_cast<float>(width) / static_cast<float>(height) : 1.0f),
       m_DomainHeight(1.0f),
       m_CellSizeX(m_DomainWidth / static_cast<float>(std::max(1, width - 2))),
@@ -84,6 +85,14 @@ void GpuFluidSolver::SetObstacleMask(const std::vector<float>& mask)
     if (static_cast<int>(mask.size()) != m_Size) {
         return;
     }
+
+    int fluidCellCount = 0;
+    for (float value : mask) {
+        if (value <= 0.5f) {
+            fluidCellCount++;
+        }
+    }
+    m_FluidCellCount = std::max(1, fluidCellCount);
 
     glBindTexture(GL_TEXTURE_2D, m_SolidMaskTexture);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_Width, m_Height, GL_RED, GL_FLOAT, mask.data());
@@ -399,7 +408,7 @@ void GpuFluidSolver::ComputeDiagnostics(float deltaTime)
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
     glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
 
-    const float fluidCellCount = static_cast<float>(std::max(1, m_Size));
+    const float fluidCellCount = static_cast<float>(m_FluidCellCount);
     m_Diagnostics.maxDivergence = values[0];
     m_Diagnostics.averageDivergence = values[1] / fluidCellCount;
     m_Diagnostics.cfl = values[2];
