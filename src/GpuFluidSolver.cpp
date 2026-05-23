@@ -37,6 +37,13 @@ GpuFluidSolver::~GpuFluidSolver()
 
 void GpuFluidSolver::Step(float deltaTime)
 {
+    DiffuseVelocity(deltaTime);
+    ProjectVelocity(deltaTime);
+    AdvectVelocity(deltaTime);
+    ApplySources(deltaTime);
+    ProjectVelocity(deltaTime);
+    DiffuseDye(deltaTime);
+    AdvectDye(deltaTime);
     UpdateReducedMetricsIfNeeded(deltaTime);
     m_FrameIndex++;
 }
@@ -124,6 +131,14 @@ void GpuFluidSolver::LoadShaders()
 {
     m_ClearScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/clear_scalar.frag");
     m_ClearVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/clear_velocity.frag");
+    m_DiffuseVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/diffuse_velocity.frag");
+    m_DiffuseScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/diffuse_scalar.frag");
+    m_DivergenceShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/divergence.frag");
+    m_PressureJacobiShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/pressure_jacobi.frag");
+    m_SubtractGradientShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/subtract_gradient.frag");
+    m_AdvectVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/advect_velocity.frag");
+    m_AdvectScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/advect_scalar.frag");
+    m_ApplySourcesShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/apply_sources.frag");
 }
 
 void GpuFluidSolver::DestroyResources()
@@ -138,6 +153,14 @@ void GpuFluidSolver::DestroyResources()
     glDeleteTextures(1, &m_SolidMaskTexture);
     glDeleteProgram(m_ClearScalarShader.ID);
     glDeleteProgram(m_ClearVelocityShader.ID);
+    glDeleteProgram(m_DiffuseVelocityShader.ID);
+    glDeleteProgram(m_DiffuseScalarShader.ID);
+    glDeleteProgram(m_DivergenceShader.ID);
+    glDeleteProgram(m_PressureJacobiShader.ID);
+    glDeleteProgram(m_SubtractGradientShader.ID);
+    glDeleteProgram(m_AdvectVelocityShader.ID);
+    glDeleteProgram(m_AdvectScalarShader.ID);
+    glDeleteProgram(m_ApplySourcesShader.ID);
 }
 
 GLuint GpuFluidSolver::CreateTexture(TextureFormat format) const
@@ -214,6 +237,143 @@ void GpuFluidSolver::BindCommonUniforms(Shader& shader, float deltaTime)
     shader.setFloat("inflowVelocity", m_InflowVelocity);
     shader.setFloat("dyeDecay", m_DyeDecay);
     shader.setInt("frontalSource", m_FrontalSource ? 1 : 0);
+}
+
+void GpuFluidSolver::BindTexture(Shader& shader, const char* name, GLuint texture, GLint unit)
+{
+    glActiveTexture(GL_TEXTURE0 + unit);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    shader.setInt(name, unit);
+}
+
+void GpuFluidSolver::DiffuseVelocity(float deltaTime)
+{
+    if (m_Viscosity <= 0.0f) {
+        return;
+    }
+    for (int i = 0; i < m_Iterations; i++) {
+        m_DiffuseVelocityShader.use();
+        BindCommonUniforms(m_DiffuseVelocityShader, deltaTime);
+        BindTexture(m_DiffuseVelocityShader, "sourceTexture", m_Velocity[0], 0);
+        BindTexture(m_DiffuseVelocityShader, "currentTexture", m_Velocity[1], 1);
+        BindTexture(m_DiffuseVelocityShader, "solidMaskTexture", m_SolidMaskTexture, 2);
+        RenderToTexture(m_Velocity[1], m_DiffuseVelocityShader);
+        Swap(m_Velocity);
+    }
+}
+
+void GpuFluidSolver::ProjectVelocity(float deltaTime)
+{
+    (void)deltaTime;
+    ComputeDivergence();
+    ClearScalar(m_Pressure[0], 0.0f);
+    ClearScalar(m_Pressure[1], 0.0f);
+    SolvePressure();
+    SubtractPressureGradient(deltaTime);
+}
+
+void GpuFluidSolver::AdvectVelocity(float deltaTime)
+{
+    m_AdvectVelocityShader.use();
+    BindCommonUniforms(m_AdvectVelocityShader, deltaTime);
+    BindTexture(m_AdvectVelocityShader, "sourceTexture", m_Velocity[0], 0);
+    BindTexture(m_AdvectVelocityShader, "velocityTexture", m_Velocity[0], 1);
+    BindTexture(m_AdvectVelocityShader, "solidMaskTexture", m_SolidMaskTexture, 2);
+    RenderToTexture(m_Velocity[1], m_AdvectVelocityShader);
+    Swap(m_Velocity);
+}
+
+void GpuFluidSolver::ApplySources(float deltaTime)
+{
+    GLint previousFramebuffer = 0;
+    GLint previousViewport[4] = { 0, 0, 0, 0 };
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv(GL_VIEWPORT, previousViewport);
+
+    const GLenum attachments[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+    glBindFramebuffer(GL_FRAMEBUFFER, m_FBO);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_Velocity[1], 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, m_Dye[1], 0);
+    glDrawBuffers(2, attachments);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        std::cerr << "GPU solver MRT framebuffer is incomplete\n";
+    }
+    glViewport(0, 0, m_Width, m_Height);
+
+    m_ApplySourcesShader.use();
+    BindCommonUniforms(m_ApplySourcesShader, deltaTime);
+    BindTexture(m_ApplySourcesShader, "velocityTexture", m_Velocity[0], 0);
+    BindTexture(m_ApplySourcesShader, "dyeTexture", m_Dye[0], 1);
+    BindTexture(m_ApplySourcesShader, "solidMaskTexture", m_SolidMaskTexture, 2);
+    DrawFullscreenQuad();
+
+    const GLenum singleAttachment = GL_COLOR_ATTACHMENT0;
+    glDrawBuffers(1, &singleAttachment);
+    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+    glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+    Swap(m_Velocity);
+    Swap(m_Dye);
+}
+
+void GpuFluidSolver::DiffuseDye(float deltaTime)
+{
+    if (m_Diffusion <= 0.0f) {
+        return;
+    }
+    for (int i = 0; i < m_Iterations; i++) {
+        m_DiffuseScalarShader.use();
+        BindCommonUniforms(m_DiffuseScalarShader, deltaTime);
+        BindTexture(m_DiffuseScalarShader, "sourceTexture", m_Dye[0], 0);
+        BindTexture(m_DiffuseScalarShader, "currentTexture", m_Dye[1], 1);
+        BindTexture(m_DiffuseScalarShader, "solidMaskTexture", m_SolidMaskTexture, 2);
+        RenderToTexture(m_Dye[1], m_DiffuseScalarShader);
+        Swap(m_Dye);
+    }
+}
+
+void GpuFluidSolver::AdvectDye(float deltaTime)
+{
+    m_AdvectScalarShader.use();
+    BindCommonUniforms(m_AdvectScalarShader, deltaTime);
+    BindTexture(m_AdvectScalarShader, "sourceTexture", m_Dye[0], 0);
+    BindTexture(m_AdvectScalarShader, "velocityTexture", m_Velocity[0], 1);
+    BindTexture(m_AdvectScalarShader, "solidMaskTexture", m_SolidMaskTexture, 2);
+    RenderToTexture(m_Dye[1], m_AdvectScalarShader);
+    Swap(m_Dye);
+}
+
+void GpuFluidSolver::ComputeDivergence()
+{
+    m_DivergenceShader.use();
+    BindCommonUniforms(m_DivergenceShader, 0.0f);
+    BindTexture(m_DivergenceShader, "velocityTexture", m_Velocity[0], 0);
+    BindTexture(m_DivergenceShader, "solidMaskTexture", m_SolidMaskTexture, 1);
+    RenderToTexture(m_DivergenceTexture, m_DivergenceShader);
+}
+
+void GpuFluidSolver::SolvePressure()
+{
+    for (int i = 0; i < m_Iterations; i++) {
+        m_PressureJacobiShader.use();
+        BindCommonUniforms(m_PressureJacobiShader, 0.0f);
+        BindTexture(m_PressureJacobiShader, "pressureTexture", m_Pressure[0], 0);
+        BindTexture(m_PressureJacobiShader, "divergenceTexture", m_DivergenceTexture, 1);
+        BindTexture(m_PressureJacobiShader, "solidMaskTexture", m_SolidMaskTexture, 2);
+        RenderToTexture(m_Pressure[1], m_PressureJacobiShader);
+        Swap(m_Pressure);
+    }
+}
+
+void GpuFluidSolver::SubtractPressureGradient(float deltaTime)
+{
+    m_SubtractGradientShader.use();
+    BindCommonUniforms(m_SubtractGradientShader, deltaTime);
+    BindTexture(m_SubtractGradientShader, "velocityTexture", m_Velocity[0], 0);
+    BindTexture(m_SubtractGradientShader, "pressureTexture", m_Pressure[0], 1);
+    BindTexture(m_SubtractGradientShader, "solidMaskTexture", m_SolidMaskTexture, 2);
+    RenderToTexture(m_Velocity[1], m_SubtractGradientShader);
+    Swap(m_Velocity);
 }
 
 void GpuFluidSolver::UpdateReducedMetricsIfNeeded(float)

@@ -62,6 +62,16 @@ private:
     void DrawFullscreenQuad() const;
     void Swap(GLuint (&textures)[2]);
     void BindCommonUniforms(Shader& shader, float deltaTime);
+    void BindTexture(Shader& shader, const char* name, GLuint texture, GLint unit);
+    void DiffuseVelocity(float deltaTime);
+    void ProjectVelocity(float deltaTime);
+    void AdvectVelocity(float deltaTime);
+    void ApplySources(float deltaTime);
+    void DiffuseDye(float deltaTime);
+    void AdvectDye(float deltaTime);
+    void ComputeDivergence();
+    void SolvePressure();
+    void SubtractPressureGradient(float deltaTime);
     void UpdateReducedMetricsIfNeeded(float deltaTime);
 
 private:
@@ -89,4 +99,12 @@ private:
 
     Shader m_ClearScalarShader;
     Shader m_ClearVelocityShader;
+    Shader m_DiffuseVelocityShader;
+    Shader m_DiffuseScalarShader;
+    Shader m_DivergenceShader;
+    Shader m_PressureJacobiShader;
+    Shader m_SubtractGradientShader;
+    Shader m_AdvectVelocityShader;
+    Shader m_AdvectScalarShader;
+    Shader m_ApplySourcesShader;
 };
