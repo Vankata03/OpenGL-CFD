@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <stdexcept>
 
 GpuFluidSolver::GpuFluidSolver(int width, int height)
     : m_Width(width), m_Height(height), m_Size(width * height),
@@ -11,6 +12,10 @@ GpuFluidSolver::GpuFluidSolver(int width, int height)
       m_CellSizeX(m_DomainWidth / static_cast<float>(std::max(1, width - 2))),
       m_CellSizeY(m_DomainHeight / static_cast<float>(std::max(1, height - 2)))
 {
+    if (width < 3 || height < 3) {
+        throw std::invalid_argument("GpuFluidSolver dimensions must be at least 3x3");
+    }
+
     InitRenderData();
     InitTextures();
     InitFramebuffers();
@@ -170,6 +175,11 @@ void GpuFluidSolver::ClearVelocity(GLuint texture, float x, float y)
 
 void GpuFluidSolver::RenderToTexture(GLuint texture, Shader& shader)
 {
+    GLint previousFramebuffer = 0;
+    GLint previousViewport[4] = { 0, 0, 0, 0 };
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv(GL_VIEWPORT, previousViewport);
+
     glBindFramebuffer(GL_FRAMEBUFFER, m_FBO);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
@@ -178,7 +188,8 @@ void GpuFluidSolver::RenderToTexture(GLuint texture, Shader& shader)
     glViewport(0, 0, m_Width, m_Height);
     shader.use();
     DrawFullscreenQuad();
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
+    glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
 }
 
 void GpuFluidSolver::DrawFullscreenQuad() const
