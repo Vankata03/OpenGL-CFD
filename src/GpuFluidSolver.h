@@ -47,7 +47,8 @@ public:
 private:
     enum class TextureFormat {
         Scalar,
-        Velocity
+        Velocity,
+        Vec4
     };
 
     void InitRenderData();
@@ -62,6 +63,7 @@ private:
     void RenderToTexture(GLuint texture, Shader& shader);
     void InitReductionTextures();
     void ComputeForceEstimates();
+    void ComputeDiagnostics(float deltaTime);
     void RenderReduction(GLuint source, GLuint destination, int sourceWidth, int sourceHeight, int destinationWidth, int destinationHeight);
     void CopyVelocity(GLuint sourceTexture, GLuint targetTexture);
     void CopyScalar(GLuint sourceTexture, GLuint targetTexture);
@@ -106,6 +108,8 @@ private:
     GLuint m_SolidMaskTexture = 0;
     GLuint m_ForceTexture = 0;
     GLuint m_ReductionTextures[2] = { 0, 0 };
+    GLuint m_DiagnosticsTexture = 0;
+    GLuint m_DiagnosticsReductionTextures[2] = { 0, 0 };
     int m_ReductionWidth = 1;
     int m_ReductionHeight = 1;
 
@@ -123,4 +127,6 @@ private:
     Shader m_ApplySourcesShader;
     Shader m_ForceShader;
     Shader m_ReduceSumShader;
+    Shader m_DiagnosticsShader;
+    Shader m_ReduceDiagnosticsShader;
 };
