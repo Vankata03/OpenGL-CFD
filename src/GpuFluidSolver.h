@@ -59,6 +59,8 @@ private:
     void ClearScalar(GLuint texture, float value);
     void ClearVelocity(GLuint texture, float x, float y);
     void RenderToTexture(GLuint texture, Shader& shader);
+    void CopyVelocity(GLuint sourceTexture, GLuint targetTexture);
+    void CopyScalar(GLuint sourceTexture, GLuint targetTexture);
     void DrawFullscreenQuad() const;
     void Swap(GLuint (&textures)[2]);
     void BindCommonUniforms(Shader& shader, float deltaTime);
@@ -94,11 +96,15 @@ private:
     GLuint m_Velocity[2] = { 0, 0 };
     GLuint m_Pressure[2] = { 0, 0 };
     GLuint m_Dye[2] = { 0, 0 };
+    GLuint m_VelocitySourceTexture = 0;
+    GLuint m_DyeSourceTexture = 0;
     GLuint m_DivergenceTexture = 0;
     GLuint m_SolidMaskTexture = 0;
 
     Shader m_ClearScalarShader;
     Shader m_ClearVelocityShader;
+    Shader m_CopyVelocityShader;
+    Shader m_CopyScalarShader;
     Shader m_DiffuseVelocityShader;
     Shader m_DiffuseScalarShader;
     Shader m_DivergenceShader;

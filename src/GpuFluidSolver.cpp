@@ -26,6 +26,8 @@ GpuFluidSolver::GpuFluidSolver(int width, int height)
     ClearScalar(m_Pressure[1], 0.0f);
     ClearScalar(m_Dye[0], 0.0f);
     ClearScalar(m_Dye[1], 0.0f);
+    ClearVelocity(m_VelocitySourceTexture, 0.0f, 0.0f);
+    ClearScalar(m_DyeSourceTexture, 0.0f);
     ClearScalar(m_DivergenceTexture, 0.0f);
     InitObstacle();
 }
@@ -118,6 +120,8 @@ void GpuFluidSolver::InitTextures()
     m_Pressure[1] = CreateTexture(TextureFormat::Scalar);
     m_Dye[0] = CreateTexture(TextureFormat::Scalar);
     m_Dye[1] = CreateTexture(TextureFormat::Scalar);
+    m_VelocitySourceTexture = CreateTexture(TextureFormat::Velocity);
+    m_DyeSourceTexture = CreateTexture(TextureFormat::Scalar);
     m_DivergenceTexture = CreateTexture(TextureFormat::Scalar);
     m_SolidMaskTexture = CreateTexture(TextureFormat::Scalar);
 }
@@ -131,6 +135,8 @@ void GpuFluidSolver::LoadShaders()
 {
     m_ClearScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/clear_scalar.frag");
     m_ClearVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/clear_velocity.frag");
+    m_CopyVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/copy_velocity.frag");
+    m_CopyScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/copy_scalar.frag");
     m_DiffuseVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/diffuse_velocity.frag");
     m_DiffuseScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/diffuse_scalar.frag");
     m_DivergenceShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/divergence.frag");
@@ -149,10 +155,14 @@ void GpuFluidSolver::DestroyResources()
     glDeleteTextures(2, m_Velocity);
     glDeleteTextures(2, m_Pressure);
     glDeleteTextures(2, m_Dye);
+    glDeleteTextures(1, &m_VelocitySourceTexture);
+    glDeleteTextures(1, &m_DyeSourceTexture);
     glDeleteTextures(1, &m_DivergenceTexture);
     glDeleteTextures(1, &m_SolidMaskTexture);
     glDeleteProgram(m_ClearScalarShader.ID);
     glDeleteProgram(m_ClearVelocityShader.ID);
+    glDeleteProgram(m_CopyVelocityShader.ID);
+    glDeleteProgram(m_CopyScalarShader.ID);
     glDeleteProgram(m_DiffuseVelocityShader.ID);
     glDeleteProgram(m_DiffuseScalarShader.ID);
     glDeleteProgram(m_DivergenceShader.ID);
@@ -203,8 +213,12 @@ void GpuFluidSolver::RenderToTexture(GLuint texture, Shader& shader)
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
     glGetIntegerv(GL_VIEWPORT, previousViewport);
 
+    const GLenum singleAttachment = GL_COLOR_ATTACHMENT0;
     glBindFramebuffer(GL_FRAMEBUFFER, m_FBO);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+    glDrawBuffers(1, &singleAttachment);
+    glDrawBuffer(GL_COLOR_ATTACHMENT0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         std::cerr << "GPU solver framebuffer is incomplete\n";
     }
@@ -213,6 +227,20 @@ void GpuFluidSolver::RenderToTexture(GLuint texture, Shader& shader)
     DrawFullscreenQuad();
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
     glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+}
+
+void GpuFluidSolver::CopyVelocity(GLuint sourceTexture, GLuint targetTexture)
+{
+    m_CopyVelocityShader.use();
+    BindTexture(m_CopyVelocityShader, "sourceTexture", sourceTexture, 0);
+    RenderToTexture(targetTexture, m_CopyVelocityShader);
+}
+
+void GpuFluidSolver::CopyScalar(GLuint sourceTexture, GLuint targetTexture)
+{
+    m_CopyScalarShader.use();
+    BindTexture(m_CopyScalarShader, "sourceTexture", sourceTexture, 0);
+    RenderToTexture(targetTexture, m_CopyScalarShader);
 }
 
 void GpuFluidSolver::DrawFullscreenQuad() const
@@ -251,11 +279,12 @@ void GpuFluidSolver::DiffuseVelocity(float deltaTime)
     if (m_Viscosity <= 0.0f) {
         return;
     }
+    CopyVelocity(m_Velocity[0], m_VelocitySourceTexture);
     for (int i = 0; i < m_Iterations; i++) {
         m_DiffuseVelocityShader.use();
         BindCommonUniforms(m_DiffuseVelocityShader, deltaTime);
-        BindTexture(m_DiffuseVelocityShader, "sourceTexture", m_Velocity[0], 0);
-        BindTexture(m_DiffuseVelocityShader, "currentTexture", m_Velocity[1], 1);
+        BindTexture(m_DiffuseVelocityShader, "sourceTexture", m_VelocitySourceTexture, 0);
+        BindTexture(m_DiffuseVelocityShader, "currentTexture", m_Velocity[0], 1);
         BindTexture(m_DiffuseVelocityShader, "solidMaskTexture", m_SolidMaskTexture, 2);
         RenderToTexture(m_Velocity[1], m_DiffuseVelocityShader);
         Swap(m_Velocity);
@@ -310,6 +339,7 @@ void GpuFluidSolver::ApplySources(float deltaTime)
     const GLenum singleAttachment = GL_COLOR_ATTACHMENT0;
     glDrawBuffers(1, &singleAttachment);
     glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
     glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
     Swap(m_Velocity);
@@ -321,11 +351,12 @@ void GpuFluidSolver::DiffuseDye(float deltaTime)
     if (m_Diffusion <= 0.0f) {
         return;
     }
+    CopyScalar(m_Dye[0], m_DyeSourceTexture);
     for (int i = 0; i < m_Iterations; i++) {
         m_DiffuseScalarShader.use();
         BindCommonUniforms(m_DiffuseScalarShader, deltaTime);
-        BindTexture(m_DiffuseScalarShader, "sourceTexture", m_Dye[0], 0);
-        BindTexture(m_DiffuseScalarShader, "currentTexture", m_Dye[1], 1);
+        BindTexture(m_DiffuseScalarShader, "sourceTexture", m_DyeSourceTexture, 0);
+        BindTexture(m_DiffuseScalarShader, "currentTexture", m_Dye[0], 1);
         BindTexture(m_DiffuseScalarShader, "solidMaskTexture", m_SolidMaskTexture, 2);
         RenderToTexture(m_Dye[1], m_DiffuseScalarShader);
         Swap(m_Dye);
