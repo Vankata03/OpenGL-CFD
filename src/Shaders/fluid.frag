@@ -5,11 +5,13 @@ in vec2 TexCoords;
 
 uniform sampler2D velocityXTexture;
 uniform sampler2D velocityYTexture;
+uniform sampler2D velocityTexture;
 uniform sampler2D pressureTexture;
 uniform sampler2D dyeDensityTexture;
 uniform sampler2D solidMaskTexture;
 
 uniform int displayMode; // 0=Dye, 1=Velocity, 2=Pressure
+uniform int velocityPacked;
 
 vec3 heatMap(float v) {
     float value = clamp(v, 0.0, 1.0);
@@ -26,8 +28,11 @@ vec3 heatMap(float v) {
 
 void main()
 {
-    float velocityX = texture(velocityXTexture, TexCoords).r;
-    float velocityY = texture(velocityYTexture, TexCoords).r;
+    vec2 velocity = (velocityPacked == 1)
+        ? texture(velocityTexture, TexCoords).rg
+        : vec2(texture(velocityXTexture, TexCoords).r, texture(velocityYTexture, TexCoords).r);
+    float velocityX = velocity.x;
+    float velocityY = velocity.y;
     float pressure = texture(pressureTexture, TexCoords).r;
     float dyeDensity = texture(dyeDensityTexture, TexCoords).r;
     float solidMask = texture(solidMaskTexture, TexCoords).r;

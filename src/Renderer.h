@@ -6,6 +6,7 @@
 #include "Shader.h"
 
 class FluidSolver;
+class GpuFluidSolver;
 class Mesh;
 
 class Renderer {
@@ -14,6 +15,7 @@ public:
     ~Renderer();
 
     void Draw(const FluidSolver& solver, int displayWidth, int displayHeight, const glm::mat4& viewProjection);
+    void Draw(const GpuFluidSolver& solver, int displayWidth, int displayHeight, const glm::mat4& viewProjection);
     void DrawMeshPreview(const Mesh& mesh, const glm::mat4& model, const glm::mat4& projection, float sliceZ, float thickness, bool wireframe);
 
     void InitPreviewFBOs(int width, int height);

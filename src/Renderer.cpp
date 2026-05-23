@@ -1,5 +1,6 @@
 #include "Renderer.h"
 #include "FluidSolver.h"
+#include "GpuFluidSolver.h"
 #include "Geometry/Mesh.h"
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -149,6 +150,7 @@ void Renderer::Draw(const FluidSolver& solver, int displayWidth, int displayHeig
     UpdateTexture(m_TextureObstacleMask, width, height, solver.GetSolidMask());
 
     m_ShaderProgram.use();
+    m_ShaderProgram.setInt("velocityPacked", 0);
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_TextureVelocityX);
@@ -173,6 +175,47 @@ void Renderer::Draw(const FluidSolver& solver, int displayWidth, int displayHeig
     m_ShaderProgram.setInt("displayMode", (int)m_CurrentMode);
     m_ShaderProgram.setMat4("viewProjection", viewProjection);
     m_ShaderProgram.setVec2("gridSize", (float)width, (float)height);
+
+    glBindVertexArray(m_QuadVAO);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glBindVertexArray(0);
+}
+
+void Renderer::Draw(const GpuFluidSolver& solver, int, int, const glm::mat4& viewProjection)
+{
+    const int width = solver.GetWidth();
+    const int height = solver.GetHeight();
+
+    m_ShaderProgram.use();
+    m_ShaderProgram.setInt("velocityPacked", 1);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, solver.GetVelocityTexture());
+    m_ShaderProgram.setInt("velocityTexture", 0);
+
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, solver.GetVelocityTexture());
+    m_ShaderProgram.setInt("velocityXTexture", 1);
+
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, solver.GetPressureTexture());
+    m_ShaderProgram.setInt("pressureTexture", 2);
+
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, solver.GetDyeTexture());
+    m_ShaderProgram.setInt("dyeDensityTexture", 3);
+
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, solver.GetSolidMaskTexture());
+    m_ShaderProgram.setInt("solidMaskTexture", 4);
+
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, solver.GetVelocityTexture());
+    m_ShaderProgram.setInt("velocityYTexture", 5);
+
+    m_ShaderProgram.setInt("displayMode", static_cast<int>(m_CurrentMode));
+    m_ShaderProgram.setMat4("viewProjection", viewProjection);
+    m_ShaderProgram.setVec2("gridSize", static_cast<float>(width), static_cast<float>(height));
 
     glBindVertexArray(m_QuadVAO);
     glDrawArrays(GL_TRIANGLES, 0, 6);
