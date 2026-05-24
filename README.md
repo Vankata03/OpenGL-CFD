@@ -78,6 +78,7 @@ Solver settings:
 - **Inflow Velocity**: controls the left-boundary wind speed.
 - **Jacobi Iterations**: controls pressure and diffusion solver iterations.
 - **Diagnostics**: shows `dx`, `dy`, max/average divergence, CFL estimate, and pressure residual.
+- **Force Estimates**: shows educational drag, lift, Cd, and Cl estimates with density and reference-length controls.
 - **Reset Obstacle**: restores the built-in NACA-like airfoil mask.
 
 Visualization:
@@ -122,7 +123,8 @@ If macOS blocks capture, enable Screen Recording permission for the terminal or 
 ```text
 src/
   Application.*          Window, OpenGL context, main loop, ImGui UI
-  FluidSolver.*          CPU 2D fluid simulation fields and solver steps
+  FluidSolver.*          CPU reference solver used by diagnostics tests
+  GpuFluidSolver.*       OpenGL texture/FBO solver and reduced readbacks
   Renderer.*             OpenGL textures, shaders, mesh previews
   Shader.h               Small shader compile/link helper
   Geometry/
@@ -131,6 +133,7 @@ src/
     Slicer.*             Mesh-to-obstacle-mask rendering pass
   Shaders/
     fluid.*              Simulation field visualization
+    FluidSim/            GPU solver pass shaders
     mesh.*               Mesh preview rendering
     slicer.*             Slice-mask rendering
 assets/
@@ -163,4 +166,4 @@ Strong additions for the thesis:
 - Add vorticity visualization.
 - Add benchmark scenes such as cylinder flow and lid-driven cavity.
 - Add CSV export for pressure, velocity, and solver performance.
-- Add basic drag/lift estimates with clear assumptions and limitations.
+- Validate, calibrate, and export drag/lift estimates with clear assumptions and limitations.
