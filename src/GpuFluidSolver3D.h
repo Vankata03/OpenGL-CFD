@@ -55,6 +55,9 @@ private:
     GLuint CreateTexture(TextureFormat format, GLint filter = GL_LINEAR) const;
     void ClearScalar(GLuint texture, float value);
     void ClearVelocity(GLuint texture, const glm::vec3& value);
+    void ApplySources(float deltaTime);
+    void ApplyVelocityBoundaries();
+    void ApplyScalarBoundaries(GLuint (&textures)[2]);
     void DispatchForVolume(const Shader& shader) const;
     void Swap(GLuint (&textures)[2]);
 
@@ -70,4 +73,8 @@ private:
 
     Shader m_ClearScalarShader;
     Shader m_ClearVelocityShader;
+    Shader m_PrimitiveSphereMaskShader;
+    Shader m_ApplySourcesShader;
+    Shader m_ApplyVelocityBoundariesShader;
+    Shader m_ApplyScalarBoundariesShader;
 };

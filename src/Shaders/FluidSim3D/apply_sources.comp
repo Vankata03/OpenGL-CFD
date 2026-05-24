@@ -1,0 +1,38 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 4) in;
+layout(rgba32f, binding = 0) uniform readonly image3D velocityIn;
+layout(rgba32f, binding = 1) uniform writeonly image3D velocityOut;
+layout(r32f, binding = 2) uniform readonly image3D dyeIn;
+layout(r32f, binding = 3) uniform writeonly image3D dyeOut;
+layout(r32f, binding = 4) uniform readonly image3D solidMask;
+
+uniform ivec3 gridSize;
+uniform float inflowVelocity;
+uniform float dyeDecay;
+uniform float deltaTime;
+
+void main()
+{
+    ivec3 cell = ivec3(gl_GlobalInvocationID.xyz);
+    if (any(greaterThanEqual(cell, gridSize))) {
+        return;
+    }
+
+    float solid = imageLoad(solidMask, cell).r;
+    vec3 velocity = imageLoad(velocityIn, cell).xyz;
+    float dye = imageLoad(dyeIn, cell).r * max(0.0, 1.0 - dyeDecay * deltaTime);
+
+    if (solid > 0.5) {
+        velocity = vec3(0.0);
+        dye = 0.0;
+    } else if (cell.x == 0) {
+        velocity = vec3(inflowVelocity, 0.0, 0.0);
+        vec2 yz = vec2(cell.y, cell.z) / vec2(max(gridSize.y - 1, 1), max(gridSize.z - 1, 1));
+        float source = smoothstep(0.22, 0.0, distance(yz, vec2(0.5)));
+        dye = max(dye, source);
+    }
+
+    imageStore(velocityOut, cell, vec4(velocity, 0.0));
+    imageStore(dyeOut, cell, vec4(dye, 0.0, 0.0, 0.0));
+}
