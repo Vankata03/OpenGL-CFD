@@ -147,6 +147,9 @@ void GpuFluidSolver::LoadShaders()
 {
     m_ClearScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/clear_scalar.frag");
     m_ClearVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/clear_velocity.frag");
+    m_ApplyVelocityBoundariesShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/apply_velocity_boundaries.frag");
+    m_ApplyScalarBoundariesShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/apply_scalar_boundaries.frag");
+    m_ApplyPressureBoundariesShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/apply_pressure_boundaries.frag");
     m_CopyVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/copy_velocity.frag");
     m_CopyScalarShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/copy_scalar.frag");
     m_DiffuseVelocityShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/diffuse_velocity.frag");
@@ -181,6 +184,9 @@ void GpuFluidSolver::DestroyResources()
     glDeleteTextures(2, m_DiagnosticsReductionTextures);
     glDeleteProgram(m_ClearScalarShader.ID);
     glDeleteProgram(m_ClearVelocityShader.ID);
+    glDeleteProgram(m_ApplyVelocityBoundariesShader.ID);
+    glDeleteProgram(m_ApplyScalarBoundariesShader.ID);
+    glDeleteProgram(m_ApplyPressureBoundariesShader.ID);
     glDeleteProgram(m_CopyVelocityShader.ID);
     glDeleteProgram(m_CopyScalarShader.ID);
     glDeleteProgram(m_DiffuseVelocityShader.ID);
@@ -197,20 +203,20 @@ void GpuFluidSolver::DestroyResources()
     glDeleteProgram(m_ReduceDiagnosticsShader.ID);
 }
 
-GLuint GpuFluidSolver::CreateTexture(TextureFormat format) const
+GLuint GpuFluidSolver::CreateTexture(TextureFormat format, GLint filter) const
 {
-    return CreateSizedTexture(format, m_Width, m_Height);
+    return CreateSizedTexture(format, m_Width, m_Height, filter);
 }
 
-GLuint GpuFluidSolver::CreateSizedTexture(TextureFormat format, int width, int height) const
+GLuint GpuFluidSolver::CreateSizedTexture(TextureFormat format, int width, int height, GLint filter) const
 {
     GLuint texture = 0;
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
 
     if (format == TextureFormat::Vec4) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, width, height, 0, GL_RGBA, GL_FLOAT, nullptr);
@@ -227,10 +233,10 @@ void GpuFluidSolver::InitReductionTextures()
 {
     m_ReductionWidth = m_Width;
     m_ReductionHeight = m_Height;
-    m_ReductionTextures[0] = CreateSizedTexture(TextureFormat::Velocity, m_ReductionWidth, m_ReductionHeight);
-    m_ReductionTextures[1] = CreateSizedTexture(TextureFormat::Velocity, m_ReductionWidth, m_ReductionHeight);
-    m_DiagnosticsReductionTextures[0] = CreateSizedTexture(TextureFormat::Vec4, m_ReductionWidth, m_ReductionHeight);
-    m_DiagnosticsReductionTextures[1] = CreateSizedTexture(TextureFormat::Vec4, m_ReductionWidth, m_ReductionHeight);
+    m_ReductionTextures[0] = CreateSizedTexture(TextureFormat::Velocity, m_ReductionWidth, m_ReductionHeight, GL_NEAREST);
+    m_ReductionTextures[1] = CreateSizedTexture(TextureFormat::Velocity, m_ReductionWidth, m_ReductionHeight, GL_NEAREST);
+    m_DiagnosticsReductionTextures[0] = CreateSizedTexture(TextureFormat::Vec4, m_ReductionWidth, m_ReductionHeight, GL_NEAREST);
+    m_DiagnosticsReductionTextures[1] = CreateSizedTexture(TextureFormat::Vec4, m_ReductionWidth, m_ReductionHeight, GL_NEAREST);
 }
 
 void GpuFluidSolver::ClearScalar(GLuint texture, float value)
@@ -429,6 +435,31 @@ void GpuFluidSolver::CopyScalar(GLuint sourceTexture, GLuint targetTexture)
     RenderToTexture(targetTexture, m_CopyScalarShader);
 }
 
+void GpuFluidSolver::ApplyVelocityBoundaries()
+{
+    m_ApplyVelocityBoundariesShader.use();
+    BindCommonUniforms(m_ApplyVelocityBoundariesShader, 0.0f);
+    BindTexture(m_ApplyVelocityBoundariesShader, "sourceTexture", m_Velocity[0], 0);
+    RenderToTexture(m_Velocity[1], m_ApplyVelocityBoundariesShader);
+    Swap(m_Velocity);
+}
+
+void GpuFluidSolver::ApplyScalarBoundaries(GLuint (&textures)[2])
+{
+    m_ApplyScalarBoundariesShader.use();
+    BindTexture(m_ApplyScalarBoundariesShader, "sourceTexture", textures[0], 0);
+    RenderToTexture(textures[1], m_ApplyScalarBoundariesShader);
+    Swap(textures);
+}
+
+void GpuFluidSolver::ApplyPressureBoundaries()
+{
+    m_ApplyPressureBoundariesShader.use();
+    BindTexture(m_ApplyPressureBoundariesShader, "sourceTexture", m_Pressure[0], 0);
+    RenderToTexture(m_Pressure[1], m_ApplyPressureBoundariesShader);
+    Swap(m_Pressure);
+}
+
 void GpuFluidSolver::DrawFullscreenQuad() const
 {
     glBindVertexArray(m_QuadVAO);
@@ -474,6 +505,7 @@ void GpuFluidSolver::DiffuseVelocity(float deltaTime)
         BindTexture(m_DiffuseVelocityShader, "solidMaskTexture", m_SolidMaskTexture, 2);
         RenderToTexture(m_Velocity[1], m_DiffuseVelocityShader);
         Swap(m_Velocity);
+        ApplyVelocityBoundaries();
     }
 }
 
@@ -496,6 +528,7 @@ void GpuFluidSolver::AdvectVelocity(float deltaTime)
     BindTexture(m_AdvectVelocityShader, "solidMaskTexture", m_SolidMaskTexture, 2);
     RenderToTexture(m_Velocity[1], m_AdvectVelocityShader);
     Swap(m_Velocity);
+    ApplyVelocityBoundaries();
 }
 
 void GpuFluidSolver::ApplySources(float deltaTime)
@@ -530,6 +563,8 @@ void GpuFluidSolver::ApplySources(float deltaTime)
     glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
     Swap(m_Velocity);
     Swap(m_Dye);
+    ApplyVelocityBoundaries();
+    ApplyScalarBoundaries(m_Dye);
 }
 
 void GpuFluidSolver::DiffuseDye(float deltaTime)
@@ -546,6 +581,7 @@ void GpuFluidSolver::DiffuseDye(float deltaTime)
         BindTexture(m_DiffuseScalarShader, "solidMaskTexture", m_SolidMaskTexture, 2);
         RenderToTexture(m_Dye[1], m_DiffuseScalarShader);
         Swap(m_Dye);
+        ApplyScalarBoundaries(m_Dye);
     }
 }
 
@@ -558,6 +594,7 @@ void GpuFluidSolver::AdvectDye(float deltaTime)
     BindTexture(m_AdvectScalarShader, "solidMaskTexture", m_SolidMaskTexture, 2);
     RenderToTexture(m_Dye[1], m_AdvectScalarShader);
     Swap(m_Dye);
+    ApplyScalarBoundaries(m_Dye);
 }
 
 void GpuFluidSolver::ComputeDivergence()
@@ -567,6 +604,10 @@ void GpuFluidSolver::ComputeDivergence()
     BindTexture(m_DivergenceShader, "velocityTexture", m_Velocity[0], 0);
     BindTexture(m_DivergenceShader, "solidMaskTexture", m_SolidMaskTexture, 1);
     RenderToTexture(m_DivergenceTexture, m_DivergenceShader);
+    GLuint divergenceTextures[2] = { m_DivergenceTexture, m_DyeSourceTexture };
+    ApplyScalarBoundaries(divergenceTextures);
+    m_DivergenceTexture = divergenceTextures[0];
+    m_DyeSourceTexture = divergenceTextures[1];
 }
 
 void GpuFluidSolver::SolvePressure()
@@ -579,6 +620,7 @@ void GpuFluidSolver::SolvePressure()
         BindTexture(m_PressureJacobiShader, "solidMaskTexture", m_SolidMaskTexture, 2);
         RenderToTexture(m_Pressure[1], m_PressureJacobiShader);
         Swap(m_Pressure);
+        ApplyPressureBoundaries();
     }
 }
 
@@ -591,6 +633,7 @@ void GpuFluidSolver::SubtractPressureGradient(float deltaTime)
     BindTexture(m_SubtractGradientShader, "solidMaskTexture", m_SolidMaskTexture, 2);
     RenderToTexture(m_Velocity[1], m_SubtractGradientShader);
     Swap(m_Velocity);
+    ApplyVelocityBoundaries();
 }
 
 void GpuFluidSolver::UpdateReducedMetricsIfNeeded(float deltaTime)

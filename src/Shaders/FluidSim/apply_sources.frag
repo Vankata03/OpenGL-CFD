@@ -37,6 +37,13 @@ void main()
         dye = (y > 0.45 && y < 0.55) ? 1.0 : 0.0;
     }
 
+    if (frontalSource == 0 && cell.x == 1) {
+        float y = float(cell.y) / max(float(gridSize.y - 1), 1.0);
+        if (y > 0.45 && y < 0.55) {
+            dye = 1.0;
+        }
+    }
+
     if (frontalSource == 0 && cell.x == gridSize.x - 1) {
         velocity = texelFetch(velocityTexture, ivec2(gridSize.x - 2, cell.y), 0).rg;
     }

@@ -56,12 +56,15 @@ private:
     void InitFramebuffers();
     void LoadShaders();
     void DestroyResources();
-    GLuint CreateTexture(TextureFormat format) const;
-    GLuint CreateSizedTexture(TextureFormat format, int width, int height) const;
+    GLuint CreateTexture(TextureFormat format, GLint filter = GL_LINEAR) const;
+    GLuint CreateSizedTexture(TextureFormat format, int width, int height, GLint filter = GL_LINEAR) const;
     void ClearScalar(GLuint texture, float value);
     void ClearVelocity(GLuint texture, float x, float y);
     void RenderToTexture(GLuint texture, Shader& shader);
     void InitReductionTextures();
+    void ApplyVelocityBoundaries();
+    void ApplyScalarBoundaries(GLuint (&textures)[2]);
+    void ApplyPressureBoundaries();
     void ComputeForceEstimates();
     void ComputeDiagnostics(float deltaTime);
     void RenderReduction(GLuint source, GLuint destination, int sourceWidth, int sourceHeight, int destinationWidth, int destinationHeight);
@@ -116,6 +119,9 @@ private:
 
     Shader m_ClearScalarShader;
     Shader m_ClearVelocityShader;
+    Shader m_ApplyVelocityBoundariesShader;
+    Shader m_ApplyScalarBoundariesShader;
+    Shader m_ApplyPressureBoundariesShader;
     Shader m_CopyVelocityShader;
     Shader m_CopyScalarShader;
     Shader m_DiffuseVelocityShader;
