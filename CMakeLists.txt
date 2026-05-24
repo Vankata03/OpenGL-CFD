@@ -112,3 +112,11 @@ add_executable(FluidGrid3DTest
 )
 target_include_directories(FluidGrid3DTest PRIVATE src)
 add_test(NAME FluidGrid3DTest COMMAND FluidGrid3DTest)
+
+add_executable(OpenGLCapabilitiesTest
+    tests/OpenGLCapabilitiesTest.cpp
+    src/OpenGLCapabilities.cpp
+)
+target_include_directories(OpenGLCapabilitiesTest PRIVATE src vendor/glad/include)
+target_link_libraries(OpenGLCapabilitiesTest PRIVATE glad)
+add_test(NAME OpenGLCapabilitiesTest COMMAND OpenGLCapabilitiesTest)
