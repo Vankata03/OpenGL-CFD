@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <stdexcept>
 
 struct DispatchSize {
@@ -13,7 +14,7 @@ inline int CeilDivide(int value, int divisor)
     if (value <= 0 || divisor <= 0) {
         throw std::invalid_argument("CeilDivide expects positive values");
     }
-    return (value + divisor - 1) / divisor;
+    return 1 + (value - 1) / divisor;
 }
 
 inline DispatchSize CalculateDispatchSize(int width, int height, int depth, int groupX, int groupY, int groupZ)
@@ -53,13 +54,20 @@ struct FluidGrid3D {
         dz = domainDepth / static_cast<float>(depth - 2);
     }
 
-    int CellCount() const
+    std::size_t CellCount() const
     {
-        return width * height * depth;
+        return static_cast<std::size_t>(width) *
+               static_cast<std::size_t>(height) *
+               static_cast<std::size_t>(depth);
     }
 
-    int Index(int x, int y, int z) const
+    std::size_t Index(int x, int y, int z) const
     {
-        return x + y * width + z * width * height;
+        const std::size_t widthSize = static_cast<std::size_t>(width);
+        const std::size_t heightSize = static_cast<std::size_t>(height);
+
+        return static_cast<std::size_t>(x) +
+               static_cast<std::size_t>(y) * widthSize +
+               static_cast<std::size_t>(z) * widthSize * heightSize;
     }
 };

@@ -1,8 +1,11 @@
 #include "FluidGrid3D.h"
 
 #include <cmath>
+#include <cstddef>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
+#include <type_traits>
 
 namespace {
 bool NearlyEqual(float lhs, float rhs, float tolerance)
@@ -15,12 +18,15 @@ int main()
 {
     const FluidGrid3D grid(96, 48, 48, 1.0f, 0.5f, 0.5f);
 
+    static_assert(std::is_same_v<decltype(grid.CellCount()), std::size_t>);
+    static_assert(std::is_same_v<decltype(grid.Index(0, 0, 0)), std::size_t>);
+
     if (grid.width != 96 || grid.height != 48 || grid.depth != 48) {
         std::cerr << "Unexpected grid dimensions\n";
         return 1;
     }
 
-    if (grid.CellCount() != 96 * 48 * 48) {
+    if (grid.CellCount() != static_cast<std::size_t>(96) * 48 * 48) {
         std::cerr << "Unexpected cell count\n";
         return 1;
     }
@@ -32,8 +38,29 @@ int main()
         return 1;
     }
 
-    if (grid.Index(2, 3, 4) != 2 + 3 * 96 + 4 * 96 * 48) {
+    if (grid.Index(2, 3, 4) != static_cast<std::size_t>(2 + 3 * 96 + 4 * 96 * 48)) {
         std::cerr << "Unexpected flattened index\n";
+        return 1;
+    }
+
+    if (CeilDivide(std::numeric_limits<int>::max(), 2) != 1073741824) {
+        std::cerr << "CeilDivide overflowed near int max\n";
+        return 1;
+    }
+
+    const FluidGrid3D largeCountGrid(65536, 65536, 4, 1.0f, 1.0f, 1.0f);
+    if (largeCountGrid.CellCount() != static_cast<std::size_t>(65536) * 65536 * 4) {
+        std::cerr << "Large cell count used narrow arithmetic\n";
+        return 1;
+    }
+
+    const FluidGrid3D largeIndexGrid(70000, 70000, 3, 1.0f, 1.0f, 1.0f);
+    const std::size_t expectedLargeIndex =
+        static_cast<std::size_t>(1) +
+        static_cast<std::size_t>(2) * 70000 +
+        static_cast<std::size_t>(2) * 70000 * 70000;
+    if (largeIndexGrid.Index(1, 2, 2) != expectedLargeIndex) {
+        std::cerr << "Large flattened index used narrow arithmetic\n";
         return 1;
     }
 
