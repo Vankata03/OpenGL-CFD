@@ -73,6 +73,40 @@ public:
         glDeleteShader(vertex);
         glDeleteShader(fragment);
     }
+
+    void LoadCompute(const char* computePath)
+    {
+        std::string computeCode;
+        std::ifstream cShaderFile;
+
+        cShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
+        try
+        {
+            cShaderFile.open(computePath);
+            std::stringstream cShaderStream;
+            cShaderStream << cShaderFile.rdbuf();
+            cShaderFile.close();
+            computeCode = cShaderStream.str();
+        }
+        catch (std::ifstream::failure& e)
+        {
+            std::cout << "ERROR::COMPUTE_SHADER::FILE_NOT_SUCCESFULLY_READ: " << e.what() << std::endl;
+        }
+
+        const char* cShaderCode = computeCode.c_str();
+        unsigned int compute = glCreateShader(GL_COMPUTE_SHADER);
+        glShaderSource(compute, 1, &cShaderCode, NULL);
+        glCompileShader(compute);
+        checkCompileErrors(compute, "COMPUTE");
+
+        ID = glCreateProgram();
+        glAttachShader(ID, compute);
+        glLinkProgram(ID);
+        checkCompileErrors(ID, "PROGRAM");
+
+        glDeleteShader(compute);
+    }
+
     void use() const
     {
         glUseProgram(ID);
@@ -107,6 +141,11 @@ public:
     void setIVec2(const std::string &name, int x, int y) const
     {
         glUniform2i(glGetUniformLocation(ID, name.c_str()), x, y);
+    }
+
+    void setIVec3(const std::string &name, int x, int y, int z) const
+    {
+        glUniform3i(glGetUniformLocation(ID, name.c_str()), x, y, z);
     }
 
     void setVec3(const std::string &name, const glm::vec3 &value) const

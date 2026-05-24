@@ -36,12 +36,21 @@ void Application::Init()
         exit(EXIT_FAILURE);
     }
 
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // Enable forward compatibility - MacOS
+    auto CreateWindowWithContext = [&](int major, int minor) -> GLFWwindow* {
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, major);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, minor);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // Enable forward compatibility - MacOS
+        return glfwCreateWindow(m_WindowWidth, m_WindowHeight, m_Title.c_str(), NULL, NULL);
+    };
 
-    m_Window = glfwCreateWindow(m_WindowWidth, m_WindowHeight, m_Title.c_str(), NULL, NULL);
+    m_Window = CreateWindowWithContext(4, 3);
+    if (!m_Window) {
+        std::cerr << "OpenGL 4.3 context unavailable; falling back to OpenGL 3.3 for 2D mode" << std::endl;
+        glfwDefaultWindowHints();
+        m_Window = CreateWindowWithContext(3, 3);
+    }
+
     if (!m_Window) {
         std::cerr << "Failed to create GLFW window" << std::endl;
         glfwTerminate();
