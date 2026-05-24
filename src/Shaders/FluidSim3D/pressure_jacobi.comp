@@ -35,7 +35,7 @@ void main()
         return;
     }
 
-    if (solid(cell) > 0.5) {
+    if (cell.x == gridSize.x - 1 || solid(cell) > 0.5) {
         imageStore(pressureOut, cell, vec4(0.0));
         return;
     }
