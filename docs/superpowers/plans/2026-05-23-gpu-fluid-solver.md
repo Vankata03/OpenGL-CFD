@@ -47,7 +47,7 @@
 - Modify: `CMakeLists.txt:97-102`
 - Test: `tests/SimulationMetricsTest.cpp`
 
-- [ ] **Step 1: Write the failing metrics test**
+- [x] **Step 1: Write the failing metrics test**
 
 Create `tests/SimulationMetricsTest.cpp`:
 
@@ -104,7 +104,7 @@ int main()
 }
 ```
 
-- [ ] **Step 2: Register the failing test**
+- [x] **Step 2: Register the failing test**
 
 Append this block after the existing `FluidSolverDiagnosticsTest` registration in `CMakeLists.txt`:
 
@@ -116,7 +116,7 @@ target_include_directories(SimulationMetricsTest PRIVATE src)
 add_test(NAME SimulationMetricsTest COMMAND SimulationMetricsTest)
 ```
 
-- [ ] **Step 3: Run the test to verify the missing header failure**
+- [x] **Step 3: Run the test to verify the missing header failure**
 
 Run:
 
@@ -127,7 +127,7 @@ cmake --build build --target SimulationMetricsTest -j 8
 
 Expected: build fails because `SimulationMetrics.h` does not exist.
 
-- [ ] **Step 4: Create the shared metrics header**
+- [x] **Step 4: Create the shared metrics header**
 
 Create `src/SimulationMetrics.h`:
 
@@ -171,7 +171,7 @@ inline ForceDiagnostics BuildForceDiagnostics(float drag, float lift, float dens
 }
 ```
 
-- [ ] **Step 5: Alias CPU diagnostics to the shared type**
+- [x] **Step 5: Alias CPU diagnostics to the shared type**
 
 In `src/FluidSolver.h`, add the include and replace the nested diagnostics struct:
 
@@ -189,7 +189,7 @@ public:
 
 Remove the old nested `struct Diagnostics` block. Keep all existing `Diagnostics` uses unchanged.
 
-- [ ] **Step 6: Run the focused metrics test**
+- [x] **Step 6: Run the focused metrics test**
 
 Run:
 
@@ -200,7 +200,7 @@ ctest --test-dir build -R SimulationMetricsTest --output-on-failure
 
 Expected: `SimulationMetricsTest` passes.
 
-- [ ] **Step 7: Run the existing CPU diagnostics test**
+- [x] **Step 7: Run the existing CPU diagnostics test**
 
 Run:
 
@@ -211,7 +211,7 @@ ctest --test-dir build -R FluidSolverDiagnosticsTest --output-on-failure
 
 Expected: `FluidSolverDiagnosticsTest` still passes.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add CMakeLists.txt src/SimulationMetrics.h src/FluidSolver.h tests/SimulationMetricsTest.cpp
@@ -228,7 +228,7 @@ git commit -m "test: add shared simulation metrics"
 - Create: `src/Shaders/FluidSim/clear_velocity.frag`
 - Test: app build target `OpenGL-CFD`
 
-- [ ] **Step 1: Create the fullscreen solver vertex shader**
+- [x] **Step 1: Create the fullscreen solver vertex shader**
 
 Create `src/Shaders/FluidSim/fullscreen.vert`:
 
@@ -246,7 +246,7 @@ void main()
 }
 ```
 
-- [ ] **Step 2: Create clear shaders**
+- [x] **Step 2: Create clear shaders**
 
 Create `src/Shaders/FluidSim/clear_scalar.frag`:
 
@@ -276,7 +276,7 @@ void main()
 }
 ```
 
-- [ ] **Step 3: Add the GPU solver public API**
+- [x] **Step 3: Add the GPU solver public API**
 
 Create `src/GpuFluidSolver.h`:
 
@@ -375,7 +375,7 @@ private:
 };
 ```
 
-- [ ] **Step 4: Add the GPU solver resource implementation**
+- [x] **Step 4: Add the GPU solver resource implementation**
 
 Create `src/GpuFluidSolver.cpp` with this resource skeleton:
 
@@ -604,7 +604,7 @@ void GpuFluidSolver::UpdateReducedMetricsIfNeeded(float)
 }
 ```
 
-- [ ] **Step 5: Build the app target**
+- [x] **Step 5: Build the app target**
 
 Run:
 
@@ -614,7 +614,7 @@ cmake --build build --target OpenGL-CFD -j 8
 
 Expected: app builds, shader files are copied to the build output by the existing post-build command.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/GpuFluidSolver.h src/GpuFluidSolver.cpp src/Shaders/FluidSim/fullscreen.vert src/Shaders/FluidSim/clear_scalar.frag src/Shaders/FluidSim/clear_velocity.frag
@@ -629,7 +629,7 @@ git commit -m "feat: add gpu solver resource skeleton"
 - Modify: `src/Shaders/fluid.frag:1-44`
 - Test: app build target `OpenGL-CFD`
 
-- [ ] **Step 1: Extend the renderer header**
+- [x] **Step 1: Extend the renderer header**
 
 In `src/Renderer.h`, forward-declare `GpuFluidSolver` and add the overload:
 
@@ -645,7 +645,7 @@ Add this public method after the CPU `Draw` declaration:
 void Draw(const GpuFluidSolver& solver, int displayWidth, int displayHeight, const glm::mat4& viewProjection);
 ```
 
-- [ ] **Step 2: Update the visualization shader for packed GPU velocity**
+- [x] **Step 2: Update the visualization shader for packed GPU velocity**
 
 Replace the sampler section and velocity reads in `src/Shaders/fluid.frag` with:
 
@@ -671,7 +671,7 @@ Inside `main`, replace the separate velocity reads with:
     float velocityY = velocity.y;
 ```
 
-- [ ] **Step 3: Set `velocityPacked` in the existing CPU draw path**
+- [x] **Step 3: Set `velocityPacked` in the existing CPU draw path**
 
 In `Renderer::Draw(const FluidSolver& ...)`, after `m_ShaderProgram.use();`, add:
 
@@ -679,7 +679,7 @@ In `Renderer::Draw(const FluidSolver& ...)`, after `m_ShaderProgram.use();`, add
     m_ShaderProgram.setInt("velocityPacked", 0);
 ```
 
-- [ ] **Step 4: Implement the GPU draw overload**
+- [x] **Step 4: Implement the GPU draw overload**
 
 Add `#include "GpuFluidSolver.h"` to `src/Renderer.cpp`, then add this overload after the CPU draw function:
 
@@ -726,7 +726,7 @@ void Renderer::Draw(const GpuFluidSolver& solver, int, int, const glm::mat4& vie
 }
 ```
 
-- [ ] **Step 5: Build the app target**
+- [x] **Step 5: Build the app target**
 
 Run:
 
@@ -736,7 +736,7 @@ cmake --build build --target OpenGL-CFD -j 8
 
 Expected: app builds with both renderer overloads.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/Renderer.h src/Renderer.cpp src/Shaders/fluid.frag
@@ -758,7 +758,7 @@ git commit -m "feat: render gpu solver textures directly"
 - Create: `src/Shaders/FluidSim/apply_sources.frag`
 - Test: app build target `OpenGL-CFD`
 
-- [ ] **Step 1: Add shader members and pass methods**
+- [x] **Step 1: Add shader members and pass methods**
 
 In `src/GpuFluidSolver.h`, add these private methods:
 
@@ -788,7 +788,7 @@ Shader m_AdvectScalarShader;
 Shader m_ApplySourcesShader;
 ```
 
-- [ ] **Step 2: Create the velocity diffusion shader**
+- [x] **Step 2: Create the velocity diffusion shader**
 
 Create `src/Shaders/FluidSim/diffuse_velocity.frag`:
 
@@ -844,7 +844,7 @@ void main()
 }
 ```
 
-- [ ] **Step 3: Create the scalar diffusion shader**
+- [x] **Step 3: Create the scalar diffusion shader**
 
 Create `src/Shaders/FluidSim/diffuse_scalar.frag`:
 
@@ -900,7 +900,7 @@ void main()
 }
 ```
 
-- [ ] **Step 4: Create projection shaders**
+- [x] **Step 4: Create projection shaders**
 
 Create `src/Shaders/FluidSim/divergence.frag`:
 
@@ -1053,7 +1053,7 @@ void main()
 }
 ```
 
-- [ ] **Step 5: Create advection and source shaders**
+- [x] **Step 5: Create advection and source shaders**
 
 Create `src/Shaders/FluidSim/advect_velocity.frag`:
 
@@ -1195,7 +1195,7 @@ void main()
 }
 ```
 
-- [ ] **Step 6: Load the new shaders**
+- [x] **Step 6: Load the new shaders**
 
 In `GpuFluidSolver::LoadShaders`, append:
 
@@ -1223,7 +1223,7 @@ In `DestroyResources`, delete the added programs:
     glDeleteProgram(m_ApplySourcesShader.ID);
 ```
 
-- [ ] **Step 7: Implement single-target pass helpers**
+- [x] **Step 7: Implement single-target pass helpers**
 
 Add this helper in `src/GpuFluidSolver.cpp`:
 
@@ -1236,7 +1236,7 @@ void GpuFluidSolver::BindTexture(Shader& shader, const char* name, GLuint textur
 }
 ```
 
-- [ ] **Step 8: Implement pass orchestration**
+- [x] **Step 8: Implement pass orchestration**
 
 Replace `GpuFluidSolver::Step` with:
 
@@ -1378,7 +1378,7 @@ void GpuFluidSolver::SubtractPressureGradient(float deltaTime)
 }
 ```
 
-- [ ] **Step 9: Build the app target**
+- [x] **Step 9: Build the app target**
 
 Run:
 
@@ -1388,7 +1388,7 @@ cmake --build build --target OpenGL-CFD -j 8
 
 Expected: app builds and all GLSL files are copied into `build/src/Shaders/FluidSim`.
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit**
 
 ```bash
 git add src/GpuFluidSolver.h src/GpuFluidSolver.cpp src/Shaders/FluidSim
@@ -1402,7 +1402,7 @@ git commit -m "feat: run fluid passes on gpu"
 - Modify: `src/Application.cpp:1-300`
 - Test: app build target `OpenGL-CFD`
 
-- [ ] **Step 1: Replace the app solver type**
+- [x] **Step 1: Replace the app solver type**
 
 In `src/Application.h`, replace the CPU solver forward declaration and member:
 
@@ -1425,7 +1425,7 @@ with:
 std::unique_ptr<GpuFluidSolver> m_Solver;
 ```
 
-- [ ] **Step 2: Include the GPU solver in the app implementation**
+- [x] **Step 2: Include the GPU solver in the app implementation**
 
 In `src/Application.cpp`, replace:
 
@@ -1439,7 +1439,7 @@ with:
 #include "GpuFluidSolver.h"
 ```
 
-- [ ] **Step 3: Instantiate the GPU solver**
+- [x] **Step 3: Instantiate the GPU solver**
 
 In the constructor, keep the grid size unchanged:
 
@@ -1449,7 +1449,7 @@ In the constructor, keep the grid size unchanged:
     m_Slicer = std::make_unique<Slicer>(256, 128);
 ```
 
-- [ ] **Step 4: Keep rendering calls unchanged**
+- [x] **Step 4: Keep rendering calls unchanged**
 
 Do not change this render call shape:
 
@@ -1459,7 +1459,7 @@ m_Renderer->Draw(*m_Solver, display_w, display_h, viewProjection);
 
 The overload from Task 3 should route it to GPU texture rendering.
 
-- [ ] **Step 5: Update diagnostics type in the UI**
+- [x] **Step 5: Update diagnostics type in the UI**
 
 Replace:
 
@@ -1473,7 +1473,7 @@ with:
 const GpuFluidSolver::Diagnostics& diagnostics = m_Solver->GetDiagnostics();
 ```
 
-- [ ] **Step 6: Add force estimate UI**
+- [x] **Step 6: Add force estimate UI**
 
 After pressure residual display, add:
 
@@ -1489,7 +1489,7 @@ After pressure residual display, add:
                 ImGui::Text("Cl estimate %.6f", forces.liftCoefficient);
 ```
 
-- [ ] **Step 7: Build the app target**
+- [x] **Step 7: Build the app target**
 
 Run:
 
@@ -1499,7 +1499,7 @@ cmake --build build --target OpenGL-CFD -j 8
 
 Expected: app builds with GPU solver ownership.
 
-- [ ] **Step 8: Run CPU tests**
+- [x] **Step 8: Run CPU tests**
 
 Run:
 
@@ -1509,7 +1509,7 @@ ctest --test-dir build --output-on-failure
 
 Expected: `FluidSolverDiagnosticsTest` and `SimulationMetricsTest` pass.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add src/Application.h src/Application.cpp
@@ -1526,7 +1526,7 @@ git commit -m "feat: use gpu solver in application"
 - Create: `src/Shaders/FluidSim/reduce_sum.frag`
 - Test: app build target `OpenGL-CFD`
 
-- [ ] **Step 1: Add force textures and methods**
+- [x] **Step 1: Add force textures and methods**
 
 In `src/GpuFluidSolver.h`, add:
 
@@ -1548,7 +1548,7 @@ GLuint CreateSizedTexture(TextureFormat format, int width, int height) const;
 void RenderReduction(GLuint source, GLuint destination, int sourceWidth, int sourceHeight, int destinationWidth, int destinationHeight);
 ```
 
-- [ ] **Step 2: Create the force shader**
+- [x] **Step 2: Create the force shader**
 
 Create `src/Shaders/FluidSim/force.frag`:
 
@@ -1597,7 +1597,7 @@ void main()
 }
 ```
 
-- [ ] **Step 3: Create the reduction shader**
+- [x] **Step 3: Create the reduction shader**
 
 Create `src/Shaders/FluidSim/reduce_sum.frag`:
 
@@ -1627,7 +1627,7 @@ void main()
 }
 ```
 
-- [ ] **Step 4: Allocate force and reduction textures**
+- [x] **Step 4: Allocate force and reduction textures**
 
 In `InitTextures`, add:
 
@@ -1674,7 +1674,7 @@ In `DestroyResources`, add:
     glDeleteProgram(m_ReduceSumShader.ID);
 ```
 
-- [ ] **Step 5: Load force shaders**
+- [x] **Step 5: Load force shaders**
 
 In `LoadShaders`, add:
 
@@ -1683,7 +1683,7 @@ In `LoadShaders`, add:
     m_ReduceSumShader.Load("src/Shaders/FluidSim/fullscreen.vert", "src/Shaders/FluidSim/reduce_sum.frag");
 ```
 
-- [ ] **Step 6: Add integer vector uniforms and implement reduction readback**
+- [x] **Step 6: Add integer vector uniforms and implement reduction readback**
 
 In `src/Shader.h`, add this method after the existing `setVec2` overloads:
 
@@ -1746,7 +1746,7 @@ void GpuFluidSolver::ComputeForceEstimates()
 }
 ```
 
-- [ ] **Step 7: Call force reduction from throttled metrics**
+- [x] **Step 7: Call force reduction from throttled metrics**
 
 In `UpdateReducedMetricsIfNeeded`, replace the zero-force assignment with:
 
@@ -1754,7 +1754,7 @@ In `UpdateReducedMetricsIfNeeded`, replace the zero-force assignment with:
     ComputeForceEstimates();
 ```
 
-- [ ] **Step 8: Build the app target**
+- [x] **Step 8: Build the app target**
 
 Run:
 
@@ -1764,7 +1764,7 @@ cmake --build build --target OpenGL-CFD -j 8
 
 Expected: app builds and `sourceSize` is sent through `setIVec2`.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add src/GpuFluidSolver.h src/GpuFluidSolver.cpp src/Shader.h src/Shaders/FluidSim/force.frag src/Shaders/FluidSim/reduce_sum.frag
@@ -1780,7 +1780,7 @@ git commit -m "feat: estimate drag and lift on gpu"
 - Create: `src/Shaders/FluidSim/reduce_diagnostics.frag`
 - Test: app build target `OpenGL-CFD`
 
-- [ ] **Step 1: Add diagnostics resources**
+- [x] **Step 1: Add diagnostics resources**
 
 In `src/GpuFluidSolver.h`, add:
 
@@ -1797,7 +1797,7 @@ Add private method:
 void ComputeDiagnostics(float deltaTime);
 ```
 
-- [ ] **Step 2: Create the diagnostics shader**
+- [x] **Step 2: Create the diagnostics shader**
 
 Create `src/Shaders/FluidSim/diagnostics.frag`:
 
@@ -1852,7 +1852,7 @@ void main()
 }
 ```
 
-- [ ] **Step 3: Allocate diagnostics textures**
+- [x] **Step 3: Allocate diagnostics textures**
 
 Add a `Vec4` value to `TextureFormat`:
 
@@ -1888,7 +1888,7 @@ In `DestroyResources`, add:
     glDeleteProgram(m_DiagnosticsShader.ID);
 ```
 
-- [ ] **Step 4: Create the diagnostics reduction shader**
+- [x] **Step 4: Create the diagnostics reduction shader**
 
 Create `src/Shaders/FluidSim/reduce_diagnostics.frag`:
 
@@ -1922,7 +1922,7 @@ void main()
 }
 ```
 
-- [ ] **Step 5: Load and compute diagnostics**
+- [x] **Step 5: Load and compute diagnostics**
 
 In `LoadShaders`, add:
 
@@ -1983,7 +1983,7 @@ void GpuFluidSolver::ComputeDiagnostics(float deltaTime)
 }
 ```
 
-- [ ] **Step 6: Call diagnostics from throttled metrics**
+- [x] **Step 6: Call diagnostics from throttled metrics**
 
 In `UpdateReducedMetricsIfNeeded`, call both metrics:
 
@@ -1992,7 +1992,7 @@ In `UpdateReducedMetricsIfNeeded`, call both metrics:
     ComputeForceEstimates();
 ```
 
-- [ ] **Step 7: Build and run CPU tests**
+- [x] **Step 7: Build and run CPU tests**
 
 Run:
 
@@ -2003,7 +2003,7 @@ ctest --test-dir build --output-on-failure
 
 Expected: app builds and CPU tests pass.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add src/GpuFluidSolver.h src/GpuFluidSolver.cpp src/Shaders/FluidSim/diagnostics.frag src/Shaders/FluidSim/reduce_diagnostics.frag
@@ -2017,7 +2017,7 @@ git commit -m "feat: reduce gpu solver diagnostics"
 - Optional runtime artifact: `docs/screenshots/main-window.png`
 - Test: app runtime manual check
 
-- [ ] **Step 1: Update README feature list**
+- [x] **Step 1: Update README feature list**
 
 In `README.md`, change the opening description to say:
 
@@ -2032,7 +2032,7 @@ In the feature list, replace the CPU solver bullet with:
 - Throttled GPU readback for diagnostics and educational drag/lift estimates.
 ```
 
-- [ ] **Step 2: Update limitations**
+- [x] **Step 2: Update limitations**
 
 In `README.md`, replace the limitation about drag and lift not being implemented with:
 
@@ -2046,7 +2046,7 @@ Replace the limitation about per-frame uploads with:
 - The interactive solver keeps simulation fields on the GPU, but diagnostics and force estimates still use small throttled readbacks that can affect frame pacing if updated too frequently.
 ```
 
-- [ ] **Step 3: Build the app**
+- [x] **Step 3: Build the app**
 
 Run:
 
@@ -2056,7 +2056,7 @@ cmake --build build --target OpenGL-CFD -j 8
 
 Expected: app builds successfully.
 
-- [ ] **Step 4: Run automated tests**
+- [x] **Step 4: Run automated tests**
 
 Run:
 
@@ -2066,7 +2066,7 @@ ctest --test-dir build --output-on-failure
 
 Expected: all tests pass.
 
-- [ ] **Step 5: Launch the app for manual verification**
+- [x] **Step 5: Launch the app for manual verification**
 
 Run:
 
@@ -2086,7 +2086,7 @@ Expected manual checks:
 - Changing inflow velocity changes Cd/Cl values.
 - Increasing Metrics Interval reduces readback frequency.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add README.md
