@@ -58,6 +58,12 @@ private:
     void ApplySources(float deltaTime);
     void ApplyVelocityBoundaries();
     void ApplyScalarBoundaries(GLuint (&textures)[2]);
+    void AdvectVelocity(float deltaTime);
+    void AdvectDye(float deltaTime);
+    void ComputeDivergence();
+    void SolvePressure();
+    void SubtractPressureGradient();
+    void ProjectVelocity();
     void DispatchForVolume(const Shader& shader) const;
     void Swap(GLuint (&textures)[2]);
 
@@ -77,4 +83,9 @@ private:
     Shader m_ApplySourcesShader;
     Shader m_ApplyVelocityBoundariesShader;
     Shader m_ApplyScalarBoundariesShader;
+    Shader m_AdvectVelocityShader;
+    Shader m_AdvectScalarShader;
+    Shader m_DivergenceShader;
+    Shader m_PressureJacobiShader;
+    Shader m_SubtractGradientShader;
 };

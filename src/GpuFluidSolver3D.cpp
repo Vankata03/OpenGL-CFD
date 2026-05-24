@@ -39,8 +39,10 @@ GpuFluidSolver3D::~GpuFluidSolver3D()
 
 void GpuFluidSolver3D::Step(float deltaTime)
 {
+    AdvectVelocity(deltaTime);
     ApplySources(deltaTime);
-    ApplyVelocityBoundaries();
+    ProjectVelocity();
+    AdvectDye(deltaTime);
     ApplyScalarBoundaries(m_Dye);
 }
 
@@ -80,6 +82,11 @@ void GpuFluidSolver3D::LoadShaders()
     m_ApplySourcesShader.LoadCompute("src/Shaders/FluidSim3D/apply_sources.comp");
     m_ApplyVelocityBoundariesShader.LoadCompute("src/Shaders/FluidSim3D/apply_velocity_boundaries.comp");
     m_ApplyScalarBoundariesShader.LoadCompute("src/Shaders/FluidSim3D/apply_scalar_boundaries.comp");
+    m_AdvectVelocityShader.LoadCompute("src/Shaders/FluidSim3D/advect_velocity.comp");
+    m_AdvectScalarShader.LoadCompute("src/Shaders/FluidSim3D/advect_scalar.comp");
+    m_DivergenceShader.LoadCompute("src/Shaders/FluidSim3D/divergence.comp");
+    m_PressureJacobiShader.LoadCompute("src/Shaders/FluidSim3D/pressure_jacobi.comp");
+    m_SubtractGradientShader.LoadCompute("src/Shaders/FluidSim3D/subtract_gradient.comp");
 }
 
 void GpuFluidSolver3D::InitTextures()
@@ -117,12 +124,22 @@ void GpuFluidSolver3D::DestroyResources()
     glDeleteProgram(m_ApplySourcesShader.ID);
     glDeleteProgram(m_ApplyVelocityBoundariesShader.ID);
     glDeleteProgram(m_ApplyScalarBoundariesShader.ID);
+    glDeleteProgram(m_AdvectVelocityShader.ID);
+    glDeleteProgram(m_AdvectScalarShader.ID);
+    glDeleteProgram(m_DivergenceShader.ID);
+    glDeleteProgram(m_PressureJacobiShader.ID);
+    glDeleteProgram(m_SubtractGradientShader.ID);
     m_ClearScalarShader.ID = 0;
     m_ClearVelocityShader.ID = 0;
     m_PrimitiveSphereMaskShader.ID = 0;
     m_ApplySourcesShader.ID = 0;
     m_ApplyVelocityBoundariesShader.ID = 0;
     m_ApplyScalarBoundariesShader.ID = 0;
+    m_AdvectVelocityShader.ID = 0;
+    m_AdvectScalarShader.ID = 0;
+    m_DivergenceShader.ID = 0;
+    m_PressureJacobiShader.ID = 0;
+    m_SubtractGradientShader.ID = 0;
 }
 
 GLuint GpuFluidSolver3D::CreateTexture(TextureFormat format, GLint filter) const
@@ -224,6 +241,120 @@ void GpuFluidSolver3D::ApplyScalarBoundaries(GLuint (&textures)[2])
     glBindImageTexture(2, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
 
     Swap(textures);
+}
+
+void GpuFluidSolver3D::AdvectVelocity(float deltaTime)
+{
+    m_AdvectVelocityShader.use();
+    m_AdvectVelocityShader.setIVec3("gridSize", m_Grid.width, m_Grid.height, m_Grid.depth);
+    m_AdvectVelocityShader.setVec3("cellSize", m_Grid.dx, m_Grid.dy, m_Grid.dz);
+    m_AdvectVelocityShader.setFloat("deltaTime", deltaTime);
+
+    glBindImageTexture(0, m_Velocity[0], 0, GL_TRUE, 0, GL_READ_ONLY, GL_RGBA32F);
+    glBindImageTexture(1, m_Velocity[1], 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA32F);
+    glBindImageTexture(2, m_SolidMask, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+    DispatchForVolume(m_AdvectVelocityShader);
+
+    glBindImageTexture(0, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_RGBA32F);
+    glBindImageTexture(1, 0, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA32F);
+    glBindImageTexture(2, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+    Swap(m_Velocity);
+    ApplyVelocityBoundaries();
+}
+
+void GpuFluidSolver3D::AdvectDye(float deltaTime)
+{
+    m_AdvectScalarShader.use();
+    m_AdvectScalarShader.setIVec3("gridSize", m_Grid.width, m_Grid.height, m_Grid.depth);
+    m_AdvectScalarShader.setVec3("cellSize", m_Grid.dx, m_Grid.dy, m_Grid.dz);
+    m_AdvectScalarShader.setFloat("deltaTime", deltaTime);
+
+    glBindImageTexture(0, m_Dye[0], 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+    glBindImageTexture(1, m_Dye[1], 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R32F);
+    glBindImageTexture(2, m_Velocity[0], 0, GL_TRUE, 0, GL_READ_ONLY, GL_RGBA32F);
+    glBindImageTexture(3, m_SolidMask, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+    DispatchForVolume(m_AdvectScalarShader);
+
+    glBindImageTexture(0, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+    glBindImageTexture(1, 0, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R32F);
+    glBindImageTexture(2, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_RGBA32F);
+    glBindImageTexture(3, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+    Swap(m_Dye);
+}
+
+void GpuFluidSolver3D::ComputeDivergence()
+{
+    m_DivergenceShader.use();
+    m_DivergenceShader.setIVec3("gridSize", m_Grid.width, m_Grid.height, m_Grid.depth);
+    m_DivergenceShader.setVec3("cellSize", m_Grid.dx, m_Grid.dy, m_Grid.dz);
+
+    glBindImageTexture(0, m_Velocity[0], 0, GL_TRUE, 0, GL_READ_ONLY, GL_RGBA32F);
+    glBindImageTexture(1, m_Divergence, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R32F);
+    glBindImageTexture(2, m_SolidMask, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+    DispatchForVolume(m_DivergenceShader);
+
+    glBindImageTexture(0, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_RGBA32F);
+    glBindImageTexture(1, 0, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R32F);
+    glBindImageTexture(2, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+}
+
+void GpuFluidSolver3D::SolvePressure()
+{
+    for (int i = 0; i < m_Iterations; i++) {
+        m_PressureJacobiShader.use();
+        m_PressureJacobiShader.setIVec3("gridSize", m_Grid.width, m_Grid.height, m_Grid.depth);
+        m_PressureJacobiShader.setVec3("cellSize", m_Grid.dx, m_Grid.dy, m_Grid.dz);
+
+        glBindImageTexture(0, m_Pressure[0], 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+        glBindImageTexture(1, m_Pressure[1], 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R32F);
+        glBindImageTexture(2, m_Divergence, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+        glBindImageTexture(3, m_SolidMask, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+        DispatchForVolume(m_PressureJacobiShader);
+
+        glBindImageTexture(0, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+        glBindImageTexture(1, 0, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R32F);
+        glBindImageTexture(2, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+        glBindImageTexture(3, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+        Swap(m_Pressure);
+    }
+}
+
+void GpuFluidSolver3D::SubtractPressureGradient()
+{
+    m_SubtractGradientShader.use();
+    m_SubtractGradientShader.setIVec3("gridSize", m_Grid.width, m_Grid.height, m_Grid.depth);
+    m_SubtractGradientShader.setVec3("cellSize", m_Grid.dx, m_Grid.dy, m_Grid.dz);
+
+    glBindImageTexture(0, m_Velocity[0], 0, GL_TRUE, 0, GL_READ_ONLY, GL_RGBA32F);
+    glBindImageTexture(1, m_Velocity[1], 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA32F);
+    glBindImageTexture(2, m_Pressure[0], 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+    glBindImageTexture(3, m_SolidMask, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+    DispatchForVolume(m_SubtractGradientShader);
+
+    glBindImageTexture(0, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_RGBA32F);
+    glBindImageTexture(1, 0, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA32F);
+    glBindImageTexture(2, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+    glBindImageTexture(3, 0, 0, GL_TRUE, 0, GL_READ_ONLY, GL_R32F);
+
+    Swap(m_Velocity);
+    ApplyVelocityBoundaries();
+}
+
+void GpuFluidSolver3D::ProjectVelocity()
+{
+    ComputeDivergence();
+    ClearScalar(m_Pressure[0], 0.0f);
+    ClearScalar(m_Pressure[1], 0.0f);
+    SolvePressure();
+    SubtractPressureGradient();
 }
 
 void GpuFluidSolver3D::DispatchForVolume(const Shader&) const
