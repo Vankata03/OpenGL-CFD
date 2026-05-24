@@ -16,6 +16,9 @@ public:
     Renderer3D();
     ~Renderer3D();
 
+    Renderer3D(const Renderer3D&) = delete;
+    Renderer3D& operator=(const Renderer3D&) = delete;
+
     void DrawSlice(const GpuFluidSolver3D& solver);
 
     DisplayMode m_DisplayMode = DisplayMode::Dye;

@@ -17,6 +17,7 @@ Renderer3D::~Renderer3D()
 
 void Renderer3D::DrawSlice(const GpuFluidSolver3D& solver)
 {
+    const GLboolean depthTestEnabled = glIsEnabled(GL_DEPTH_TEST);
     glDisable(GL_DEPTH_TEST);
 
     m_SliceShader.use();
@@ -41,6 +42,12 @@ void Renderer3D::DrawSlice(const GpuFluidSolver3D& solver)
     glBindVertexArray(m_QuadVAO);
     glDrawArrays(GL_TRIANGLES, 0, 6);
     glBindVertexArray(0);
+
+    if (depthTestEnabled) {
+        glEnable(GL_DEPTH_TEST);
+    } else {
+        glDisable(GL_DEPTH_TEST);
+    }
 }
 
 void Renderer3D::InitRenderData()
@@ -71,6 +78,7 @@ void Renderer3D::InitRenderData()
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
 
     glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 void Renderer3D::CreateShaders()
