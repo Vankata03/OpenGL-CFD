@@ -29,7 +29,7 @@ void main()
     } else if (cell.x == 0) {
         velocity = vec3(inflowVelocity, 0.0, 0.0);
         vec2 yz = vec2(cell.y, cell.z) / vec2(max(gridSize.y - 1, 1), max(gridSize.z - 1, 1));
-        float source = smoothstep(0.22, 0.0, distance(yz, vec2(0.5)));
+        float source = 1.0 - smoothstep(0.0, 0.22, distance(yz, vec2(0.5)));
         dye = max(dye, source);
     }
 
