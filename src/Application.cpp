@@ -15,7 +15,9 @@
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_opengl3.h"
 
+#include <exception>
 #include <iostream>
+#include <utility>
 
 Application::Application(const std::string& title, int width, int height)
     : m_Title(title), m_WindowWidth(width), m_WindowHeight(height)
@@ -27,10 +29,6 @@ Application::Application(const std::string& title, int width, int height)
     m_Slicer = std::make_unique<Slicer>(256, 128);
 
     m_OpenGL43Available = RuntimeSupportsOpenGL43();
-    if (m_OpenGL43Available) {
-        m_Solver3D = std::make_unique<GpuFluidSolver3D>(GpuFluidSolver3D::ResolutionPreset::Default);
-        m_Renderer3D = std::make_unique<Renderer3D>();
-    }
 }
 
 Application::~Application()
@@ -143,6 +141,39 @@ void Application::Update(float deltaTime)
     }
 }
 
+bool Application::Ensure3DResources()
+{
+    if (!m_OpenGL43Available) {
+        m_3DResourceError = "3D mode requires OpenGL 4.3 compute shaders.";
+        return false;
+    }
+
+    if (m_Solver3D && m_Renderer3D) {
+        m_3DResourceError.clear();
+        return true;
+    }
+
+    try {
+        auto solver3D = std::make_unique<GpuFluidSolver3D>(GpuFluidSolver3D::ResolutionPreset::Default);
+        auto renderer3D = std::make_unique<Renderer3D>();
+
+        m_Solver3D = std::move(solver3D);
+        m_Renderer3D = std::move(renderer3D);
+        m_3DResourceError.clear();
+        return true;
+    } catch (const std::exception& e) {
+        m_Renderer3D.reset();
+        m_Solver3D.reset();
+        m_3DResourceError = std::string("Failed to initialize 3D mode: ") + e.what();
+        return false;
+    } catch (...) {
+        m_Renderer3D.reset();
+        m_Solver3D.reset();
+        m_3DResourceError = "Failed to initialize 3D mode: unknown error";
+        return false;
+    }
+}
+
 void Application::Render()
 {
     int display_w, display_h;
@@ -214,7 +245,15 @@ void Application::RenderUI()
             ImGui::TextWrapped("3D mode requires OpenGL 4.3 compute shaders.");
             m_3DMode = false;
         } else {
-            ImGui::Checkbox("3D Mode", &m_3DMode);
+            if (ImGui::Checkbox("3D Mode", &m_3DMode) && m_3DMode) {
+                if (!Ensure3DResources()) {
+                    m_3DMode = false;
+                }
+            }
+
+            if (!m_3DResourceError.empty()) {
+                ImGui::TextWrapped("%s", m_3DResourceError.c_str());
+            }
         }
 
         ImGui::Checkbox("Pause", &m_Paused);

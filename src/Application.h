@@ -28,6 +28,7 @@ private:
     void Update(float dt);
     void Render();
     void RenderUI();
+    bool Ensure3DResources();
 
 private:
     GLFWwindow* m_Window = nullptr;
@@ -42,6 +43,7 @@ private:
     std::unique_ptr<GpuFluidSolver3D> m_Solver3D;
     std::unique_ptr<Renderer3D> m_Renderer3D;
     bool m_OpenGL43Available = false;
+    std::string m_3DResourceError;
 
     // Slicing settings
     float m_SliceZ = 0.0f;
