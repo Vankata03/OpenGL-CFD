@@ -20,13 +20,16 @@ This is an educational real-time visualization project. It is not a validated pr
 - CMake 3.20 or newer.
 - A C++17 compiler.
 - Git, because CMake fetches GLFW, GLM, ImGui, and TinyGLTF at configure time.
-- OpenGL 3.3 support.
+- OpenGL 3.3 support for the 2D solver.
+- OpenGL 4.3 compute shader support for experimental 3D mode.
 
 Platform notes:
 
 - macOS: install Xcode Command Line Tools with `xcode-select --install`. OpenGL is deprecated by Apple but still available for this OpenGL 3.3 project.
 - Linux: install your distribution's OpenGL and X11/Wayland development packages before configuring. On Ubuntu-like systems, GLFW commonly needs packages such as `libx11-dev`, `libxrandr-dev`, `libxinerama-dev`, `libxcursor-dev`, and `libxi-dev`.
 - Windows: use Visual Studio 2022 or another CMake-supported C++17 toolchain.
+
+Experimental 3D mode requires OpenGL 4.3 compute shaders. Native macOS OpenGL does not expose this feature level, and many macOS virtual machines expose only OpenGL 4.1 or 4.3 without complete application compatibility. Use Windows or Linux with a driver that reports OpenGL 4.3+ for the 3D mode.
 
 ## Build
 
@@ -86,6 +89,13 @@ Visualization:
 - **Dye**: shows injected dye/smoke density.
 - **Velocity**: shows velocity magnitude as a heatmap.
 - **Pressure**: shows the pressure field as a heatmap.
+
+3D mode:
+
+- **3D Mode**: switches from the 2D solver to the experimental OpenGL 4.3 compute-shader solver when supported.
+- **3D Display**: shows dye or pressure from the 3D simulation volume.
+- **Slice Axis / Slice Offset**: inspect a plane through the 3D volume.
+- **Intensity**: adjusts slice visualization brightness.
 
 Geometry slicer:
 
