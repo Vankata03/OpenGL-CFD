@@ -23,7 +23,7 @@ GpuFluidSolver3D::GpuFluidSolver3D(ResolutionPreset preset)
         ClearScalar(m_Pressure[1], 0.0f);
         ClearScalar(m_Dye[0], 0.0f);
         ClearScalar(m_Dye[1], 0.0f);
-        ClearScalar(m_DivergenceTexture, 0.0f);
+        ClearScalar(m_Divergence, 0.0f);
         ResetPrimitiveObstacle();
     } catch (...) {
         DestroyResources();
@@ -42,7 +42,7 @@ void GpuFluidSolver3D::Step(float)
 
 void GpuFluidSolver3D::ResetPrimitiveObstacle()
 {
-    ClearScalar(m_SolidMaskTexture, 0.0f);
+    ClearScalar(m_SolidMask, 0.0f);
 }
 
 FluidGrid3D GpuFluidSolver3D::GridForPreset(ResolutionPreset preset)
@@ -76,8 +76,8 @@ void GpuFluidSolver3D::InitTextures()
     m_Pressure[1] = CreateTexture(TextureFormat::Scalar);
     m_Dye[0] = CreateTexture(TextureFormat::Scalar);
     m_Dye[1] = CreateTexture(TextureFormat::Scalar);
-    m_DivergenceTexture = CreateTexture(TextureFormat::Scalar);
-    m_SolidMaskTexture = CreateTexture(TextureFormat::Scalar, GL_NEAREST);
+    m_Divergence = CreateTexture(TextureFormat::Scalar);
+    m_SolidMask = CreateTexture(TextureFormat::Scalar, GL_NEAREST);
 }
 
 void GpuFluidSolver3D::DestroyResources()
@@ -85,8 +85,8 @@ void GpuFluidSolver3D::DestroyResources()
     glDeleteTextures(2, m_Velocity);
     glDeleteTextures(2, m_Pressure);
     glDeleteTextures(2, m_Dye);
-    glDeleteTextures(1, &m_DivergenceTexture);
-    glDeleteTextures(1, &m_SolidMaskTexture);
+    glDeleteTextures(1, &m_Divergence);
+    glDeleteTextures(1, &m_SolidMask);
 
     m_Velocity[0] = 0;
     m_Velocity[1] = 0;
@@ -94,8 +94,8 @@ void GpuFluidSolver3D::DestroyResources()
     m_Pressure[1] = 0;
     m_Dye[0] = 0;
     m_Dye[1] = 0;
-    m_DivergenceTexture = 0;
-    m_SolidMaskTexture = 0;
+    m_Divergence = 0;
+    m_SolidMask = 0;
 
     glDeleteProgram(m_ClearScalarShader.ID);
     glDeleteProgram(m_ClearVelocityShader.ID);
@@ -127,7 +127,7 @@ void GpuFluidSolver3D::ClearScalar(GLuint texture, float value)
     m_ClearScalarShader.setIVec3("gridSize", m_Grid.width, m_Grid.height, m_Grid.depth);
     m_ClearScalarShader.setFloat("clearValue", value);
     glBindImageTexture(0, texture, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R32F);
-    DispatchForVolume();
+    DispatchForVolume(m_ClearScalarShader);
     glBindImageTexture(0, 0, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_R32F);
 }
 
@@ -137,11 +137,11 @@ void GpuFluidSolver3D::ClearVelocity(GLuint texture, const glm::vec3& value)
     m_ClearVelocityShader.setIVec3("gridSize", m_Grid.width, m_Grid.height, m_Grid.depth);
     m_ClearVelocityShader.setVec3("clearValue", value);
     glBindImageTexture(0, texture, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA32F);
-    DispatchForVolume();
+    DispatchForVolume(m_ClearVelocityShader);
     glBindImageTexture(0, 0, 0, GL_TRUE, 0, GL_WRITE_ONLY, GL_RGBA32F);
 }
 
-void GpuFluidSolver3D::DispatchForVolume()
+void GpuFluidSolver3D::DispatchForVolume(const Shader&) const
 {
     glDispatchCompute(m_Dispatch.groupsX, m_Dispatch.groupsY, m_Dispatch.groupsZ);
     glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);

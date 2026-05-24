@@ -26,9 +26,6 @@ public:
     int GetWidth() const { return m_Grid.width; }
     int GetHeight() const { return m_Grid.height; }
     int GetDepth() const { return m_Grid.depth; }
-    float GetDomainWidth() const { return m_Grid.domainWidth; }
-    float GetDomainHeight() const { return m_Grid.domainHeight; }
-    float GetDomainDepth() const { return m_Grid.domainDepth; }
     float GetCellSizeX() const { return m_Grid.dx; }
     float GetCellSizeY() const { return m_Grid.dy; }
     float GetCellSizeZ() const { return m_Grid.dz; }
@@ -36,14 +33,13 @@ public:
     GLuint GetVelocityTexture() const { return m_Velocity[0]; }
     GLuint GetPressureTexture() const { return m_Pressure[0]; }
     GLuint GetDyeTexture() const { return m_Dye[0]; }
-    GLuint GetDivergenceTexture() const { return m_DivergenceTexture; }
-    GLuint GetSolidMaskTexture() const { return m_SolidMaskTexture; }
+    GLuint GetSolidMaskTexture() const { return m_SolidMask; }
 
     float m_Viscosity = 0.000133f;
     float m_Diffusion = 0.0f;
-    glm::vec3 m_InflowVelocity = glm::vec3(1.6f, 0.0f, 0.0f);
+    float m_InflowVelocity = 1.6f;
     float m_DyeDecay = 0.01f;
-    int m_Iterations = 40;
+    int m_Iterations = 30;
 
 private:
     enum class TextureFormat {
@@ -59,7 +55,7 @@ private:
     GLuint CreateTexture(TextureFormat format, GLint filter = GL_LINEAR) const;
     void ClearScalar(GLuint texture, float value);
     void ClearVelocity(GLuint texture, const glm::vec3& value);
-    void DispatchForVolume();
+    void DispatchForVolume(const Shader& shader) const;
     void Swap(GLuint (&textures)[2]);
 
 private:
@@ -69,8 +65,8 @@ private:
     GLuint m_Velocity[2] = { 0, 0 };
     GLuint m_Pressure[2] = { 0, 0 };
     GLuint m_Dye[2] = { 0, 0 };
-    GLuint m_DivergenceTexture = 0;
-    GLuint m_SolidMaskTexture = 0;
+    GLuint m_Divergence = 0;
+    GLuint m_SolidMask = 0;
 
     Shader m_ClearScalarShader;
     Shader m_ClearVelocityShader;
