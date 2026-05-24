@@ -5,7 +5,7 @@
 #include <string>
 #include <fstream>
 #include <sstream>
-#include <iostream>
+#include <stdexcept>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -16,95 +16,74 @@ public:
     unsigned int ID;
 
     Shader() : ID(0) {}
-    Shader(const char* vertexPath, const char* fragmentPath)
+    Shader(const char* vertexPath, const char* fragmentPath) : ID(0)
     {
         Load(vertexPath, fragmentPath);
     }
 
     void Load(const char* vertexPath, const char* fragmentPath)
     {
-        std::string vertexCode;
-        std::string fragmentCode;
-        std::ifstream vShaderFile;
-        std::ifstream fShaderFile;
-
-        vShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
-        fShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
-        try
-        {
-            vShaderFile.open(vertexPath);
-            fShaderFile.open(fragmentPath);
-            std::stringstream vShaderStream, fShaderStream;
-
-            vShaderStream << vShaderFile.rdbuf();
-            fShaderStream << fShaderFile.rdbuf();
-
-            vShaderFile.close();
-            fShaderFile.close();
-
-            vertexCode = vShaderStream.str();
-            fragmentCode = fShaderStream.str();
-        }
-        catch (std::ifstream::failure& e)
-        {
-            std::cout << "ERROR::SHADER::FILE_NOT_SUCCESFULLY_READ: " << e.what() << std::endl;
-        }
+        const std::string vertexCode = ReadShaderFile(vertexPath, "VERTEX_SHADER");
+        const std::string fragmentCode = ReadShaderFile(fragmentPath, "FRAGMENT_SHADER");
         const char* vShaderCode = vertexCode.c_str();
-        const char * fShaderCode = fragmentCode.c_str();
+        const char* fShaderCode = fragmentCode.c_str();
 
-        unsigned int vertex, fragment;
+        unsigned int vertex = 0;
+        unsigned int fragment = 0;
+        unsigned int program = 0;
 
-        vertex = glCreateShader(GL_VERTEX_SHADER);
-        glShaderSource(vertex, 1, &vShaderCode, NULL);
-        glCompileShader(vertex);
-        checkCompileErrors(vertex, "VERTEX");
-
-        fragment = glCreateShader(GL_FRAGMENT_SHADER);
-        glShaderSource(fragment, 1, &fShaderCode, NULL);
-        glCompileShader(fragment);
-        checkCompileErrors(fragment, "FRAGMENT");
-
-        ID = glCreateProgram();
-        glAttachShader(ID, vertex);
-        glAttachShader(ID, fragment);
-        glLinkProgram(ID);
-        checkCompileErrors(ID, "PROGRAM");
+        try {
+            vertex = CompileShader(GL_VERTEX_SHADER, vShaderCode, "VERTEX");
+            fragment = CompileShader(GL_FRAGMENT_SHADER, fShaderCode, "FRAGMENT");
+            program = LinkProgram(vertex, fragment);
+        } catch (...) {
+            if (vertex != 0) {
+                glDeleteShader(vertex);
+            }
+            if (fragment != 0) {
+                glDeleteShader(fragment);
+            }
+            if (program != 0) {
+                glDeleteProgram(program);
+            }
+            throw;
+        }
 
         glDeleteShader(vertex);
         glDeleteShader(fragment);
+        ReplaceProgram(program);
     }
 
     void LoadCompute(const char* computePath)
     {
-        std::string computeCode;
-        std::ifstream cShaderFile;
-
-        cShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
-        try
-        {
-            cShaderFile.open(computePath);
-            std::stringstream cShaderStream;
-            cShaderStream << cShaderFile.rdbuf();
-            cShaderFile.close();
-            computeCode = cShaderStream.str();
+#if defined(GL_VERSION_4_3)
+        if (!GLAD_GL_VERSION_4_3) {
+            throw std::runtime_error("Compute shaders are unavailable: OpenGL 4.3 or newer is required.");
         }
-        catch (std::ifstream::failure& e)
-        {
-            std::cout << "ERROR::COMPUTE_SHADER::FILE_NOT_SUCCESFULLY_READ: " << e.what() << std::endl;
-        }
+#else
+        throw std::runtime_error("Compute shaders are unavailable: GLAD was generated without OpenGL 4.3 support.");
+#endif
 
+        const std::string computeCode = ReadShaderFile(computePath, "COMPUTE_SHADER");
         const char* cShaderCode = computeCode.c_str();
-        unsigned int compute = glCreateShader(GL_COMPUTE_SHADER);
-        glShaderSource(compute, 1, &cShaderCode, NULL);
-        glCompileShader(compute);
-        checkCompileErrors(compute, "COMPUTE");
+        unsigned int compute = 0;
+        unsigned int program = 0;
 
-        ID = glCreateProgram();
-        glAttachShader(ID, compute);
-        glLinkProgram(ID);
-        checkCompileErrors(ID, "PROGRAM");
+        try {
+            compute = CompileShader(GL_COMPUTE_SHADER, cShaderCode, "COMPUTE");
+            program = LinkProgram(compute);
+        } catch (...) {
+            if (compute != 0) {
+                glDeleteShader(compute);
+            }
+            if (program != 0) {
+                glDeleteProgram(program);
+            }
+            throw;
+        }
 
         glDeleteShader(compute);
+        ReplaceProgram(program);
     }
 
     void use() const
@@ -184,27 +163,87 @@ public:
     }
 
 private:
-    void checkCompileErrors(unsigned int shader, std::string type)
+    std::string ReadShaderFile(const char* path, const char* shaderType) const
+    {
+        std::ifstream shaderFile;
+        shaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
+
+        try {
+            shaderFile.open(path);
+            std::stringstream shaderStream;
+            shaderStream << shaderFile.rdbuf();
+            return shaderStream.str();
+        } catch (const std::ifstream::failure& e) {
+            throw std::runtime_error(std::string("ERROR::") + shaderType + "::FILE_NOT_SUCCESSFULLY_READ: " + path + " (" + e.what() + ")");
+        }
+    }
+
+    unsigned int CompileShader(unsigned int shaderType, const char* shaderCode, const std::string& label) const
+    {
+        const unsigned int shader = glCreateShader(shaderType);
+        if (shader == 0) {
+            throw std::runtime_error("ERROR::SHADER_CREATION_FAILED of type: " + label);
+        }
+
+        glShaderSource(shader, 1, &shaderCode, NULL);
+        glCompileShader(shader);
+
+        int success;
+        char infoLog[1024];
+        glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
+        if (!success) {
+            glGetShaderInfoLog(shader, 1024, NULL, infoLog);
+            glDeleteShader(shader);
+            throw std::runtime_error("ERROR::SHADER_COMPILATION_ERROR of type: " + label + "\n" + infoLog);
+        }
+
+        return shader;
+    }
+
+    unsigned int LinkProgram(unsigned int shader) const
+    {
+        const unsigned int program = glCreateProgram();
+        if (program == 0) {
+            throw std::runtime_error("ERROR::PROGRAM_CREATION_FAILED");
+        }
+
+        glAttachShader(program, shader);
+        glLinkProgram(program);
+        CheckProgramLink(program);
+        return program;
+    }
+
+    unsigned int LinkProgram(unsigned int firstShader, unsigned int secondShader) const
+    {
+        const unsigned int program = glCreateProgram();
+        if (program == 0) {
+            throw std::runtime_error("ERROR::PROGRAM_CREATION_FAILED");
+        }
+
+        glAttachShader(program, firstShader);
+        glAttachShader(program, secondShader);
+        glLinkProgram(program);
+        CheckProgramLink(program);
+        return program;
+    }
+
+    void CheckProgramLink(unsigned int program) const
     {
         int success;
         char infoLog[1024];
-        if (type != "PROGRAM")
-        {
-            glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-            if (!success)
-            {
-                glGetShaderInfoLog(shader, 1024, NULL, infoLog);
-                std::cout << "ERROR::SHADER_COMPILATION_ERROR of type: " << type << "\n" << infoLog << "\n -- --------------------------------------------------- -- " << std::endl;
-            }
+        glGetProgramiv(program, GL_LINK_STATUS, &success);
+        if (!success) {
+            glGetProgramInfoLog(program, 1024, NULL, infoLog);
+            glDeleteProgram(program);
+            throw std::runtime_error(std::string("ERROR::PROGRAM_LINKING_ERROR\n") + infoLog);
         }
-        else
-        {
-            glGetProgramiv(shader, GL_LINK_STATUS, &success);
-            if (!success)
-            {
-                glGetProgramInfoLog(shader, 1024, NULL, infoLog);
-                std::cout << "ERROR::PROGRAM_LINKING_ERROR of type: " << type << "\n" << infoLog << "\n -- --------------------------------------------------- -- " << std::endl;
-            }
+    }
+
+    void ReplaceProgram(unsigned int program)
+    {
+        if (ID != 0) {
+            glDeleteProgram(ID);
         }
+        ID = program;
     }
 };
