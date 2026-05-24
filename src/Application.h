@@ -7,7 +7,9 @@
 struct GLFWwindow;
 
 class GpuFluidSolver;
+class GpuFluidSolver3D;
 class Renderer;
+class Renderer3D;
 class Mesh;
 class Slicer;
 
@@ -37,6 +39,9 @@ private:
     std::unique_ptr<Renderer> m_Renderer;
     std::unique_ptr<Mesh> m_Mesh;
     std::unique_ptr<Slicer> m_Slicer;
+    std::unique_ptr<GpuFluidSolver3D> m_Solver3D;
+    std::unique_ptr<Renderer3D> m_Renderer3D;
+    bool m_OpenGL43Available = false;
 
     // Slicing settings
     float m_SliceZ = 0.0f;

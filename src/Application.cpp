@@ -1,6 +1,9 @@
 #include "Application.h"
 #include "GpuFluidSolver.h"
+#include "GpuFluidSolver3D.h"
+#include "OpenGLCapabilities.h"
 #include "Renderer.h"
+#include "Renderer3D.h"
 #include "Geometry/Slicer.h"
 #include "Geometry/SceneImporter.h"
 #include <glm/gtc/matrix_transform.hpp>
@@ -22,6 +25,12 @@ Application::Application(const std::string& title, int width, int height)
     m_Solver = std::make_unique<GpuFluidSolver>(256, 128);
     m_Renderer = std::make_unique<Renderer>();
     m_Slicer = std::make_unique<Slicer>(256, 128);
+
+    m_OpenGL43Available = RuntimeSupportsOpenGL43();
+    if (m_OpenGL43Available) {
+        m_Solver3D = std::make_unique<GpuFluidSolver3D>(GpuFluidSolver3D::ResolutionPreset::Default);
+        m_Renderer3D = std::make_unique<Renderer3D>();
+    }
 }
 
 Application::~Application()
@@ -80,6 +89,8 @@ void Application::Init()
 
 void Application::Shutdown()
 {
+    m_Renderer3D.reset();
+    m_Solver3D.reset();
     m_Mesh.reset();
     m_Slicer.reset();
     m_Renderer.reset();
@@ -122,6 +133,11 @@ void Application::ProcessInput()
 
 void Application::Update(float deltaTime)
 {
+    if (m_3DMode && m_Solver3D) {
+        m_Solver3D->Step(deltaTime);
+        return;
+    }
+
     if (m_Solver) {
         m_Solver->Step(deltaTime);
     }
@@ -142,6 +158,13 @@ void Application::Render()
         viewProjection = glm::ortho(0.0f, (float)m_Solver->GetWidth(), 0.0f, (float)m_Solver->GetHeight(), -1000.0f, 1000.0f);
     else
         viewProjection = glm::mat4(1.0f);
+
+    if (m_3DMode && m_Renderer3D && m_Solver3D) {
+        m_Renderer3D->DrawSlice(*m_Solver3D);
+        RenderUI();
+        glfwSwapBuffers(m_Window);
+        return;
+    }
 
     // Render Simulation (Background)
     if (m_Renderer && m_Solver) {
@@ -186,11 +209,32 @@ void Application::RenderUI()
 
         ImGui::Separator();
 
+        ImGui::SeparatorText("Mode");
+        if (!m_OpenGL43Available) {
+            ImGui::TextWrapped("3D mode requires OpenGL 4.3 compute shaders.");
+            m_3DMode = false;
+        } else {
+            ImGui::Checkbox("3D Mode", &m_3DMode);
+        }
+
         ImGui::Checkbox("Pause", &m_Paused);
         ImGui::SliderFloat("Time Step", &m_SimulationTimeStep, 0.001f, 0.1f);
 
         if (ImGui::CollapsingHeader("Solver Settings", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (m_Solver) {
+            if (m_3DMode && m_Solver3D) {
+                ImGui::SliderFloat("Viscosity", &m_Solver3D->m_Viscosity, 0.0f, 0.001f, "%.6f");
+                ImGui::SliderFloat("Diffusion", &m_Solver3D->m_Diffusion, 0.0f, 0.001f, "%.6f");
+                ImGui::SliderFloat("Inflow Velocity", &m_Solver3D->m_InflowVelocity, 0.0f, 5.0f);
+                ImGui::SliderInt("Pressure Iterations", &m_Solver3D->m_Iterations, 1, 100);
+                ImGui::Text("3D Grid: %d x %d x %d", m_Solver3D->GetWidth(), m_Solver3D->GetHeight(), m_Solver3D->GetDepth());
+                ImGui::Text("Cell Size: dx %.6f, dy %.6f, dz %.6f",
+                            m_Solver3D->GetCellSizeX(),
+                            m_Solver3D->GetCellSizeY(),
+                            m_Solver3D->GetCellSizeZ());
+                if (ImGui::Button("Reset 3D Obstacle")) {
+                    m_Solver3D->ResetPrimitiveObstacle();
+                }
+            } else if (m_Solver) {
                 ImGui::SliderFloat("Viscosity", &m_Solver->m_Viscosity, 0.0f, 0.001f, "%.6f");
                 ImGui::SliderFloat("Diffusion", &m_Solver->m_Diffusion, 0.0f, 0.001f, "%.6f");
                 ImGui::SliderFloat("Inflow Velocity", &m_Solver->m_InflowVelocity, 0.0f, 5.0f);
@@ -221,8 +265,18 @@ void Application::RenderUI()
         }
 
         if (ImGui::CollapsingHeader("Visualization", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (m_Renderer) {
+            if (m_3DMode && m_Renderer3D) {
+                const char* modes3D[] = { "Dye", "Pressure" };
+                int current3DMode = static_cast<int>(m_Renderer3D->m_DisplayMode);
+                if (ImGui::Combo("3D Display", &current3DMode, modes3D, 2)) {
+                    m_Renderer3D->m_DisplayMode = static_cast<Renderer3D::DisplayMode>(current3DMode);
+                }
 
+                const char* axes[] = { "X", "Y", "Z" };
+                ImGui::Combo("Slice Axis", &m_Renderer3D->m_SliceAxis, axes, 3);
+                ImGui::SliderFloat("Slice Offset", &m_Renderer3D->m_SliceOffset, 0.0f, 1.0f);
+                ImGui::SliderFloat("Intensity", &m_Renderer3D->m_Intensity, 0.1f, 12.0f);
+            } else if (m_Renderer) {
                 const char* modes[] = { "Dye", "Velocity", "Pressure" };
                 int currentMode = (int)m_Renderer->m_CurrentMode;
                 if (ImGui::Combo("Display Mode", &currentMode, modes, 3)) {
