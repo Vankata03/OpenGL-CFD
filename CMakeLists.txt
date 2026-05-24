@@ -106,3 +106,9 @@ add_executable(SimulationMetricsTest
 )
 target_include_directories(SimulationMetricsTest PRIVATE src)
 add_test(NAME SimulationMetricsTest COMMAND SimulationMetricsTest)
+
+add_executable(FluidGrid3DTest
+    tests/FluidGrid3DTest.cpp
+)
+target_include_directories(FluidGrid3DTest PRIVATE src)
+add_test(NAME FluidGrid3DTest COMMAND FluidGrid3DTest)
