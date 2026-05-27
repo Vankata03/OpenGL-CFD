@@ -25,7 +25,7 @@ This is an educational real-time visualization project. It is not a validated pr
 
 Platform notes:
 
-- macOS: install Xcode Command Line Tools with `xcode-select --install`. OpenGL is deprecated by Apple but still available for this OpenGL 3.3 project.
+- macOS: install Xcode Command Line Tools with `xcode-select --install`. OpenGL is deprecated by Apple but still available for the OpenGL 3.3 2D mode.
 - Linux: install your distribution's OpenGL and X11/Wayland development packages before configuring. On Ubuntu-like systems, GLFW commonly needs packages such as `libx11-dev`, `libxrandr-dev`, `libxinerama-dev`, `libxcursor-dev`, and `libxi-dev`.
 - Windows: use Visual Studio 2022 or another CMake-supported C++17 toolchain.
 
@@ -154,7 +154,8 @@ vendor/
 
 ## Current Limitations
 
-- The solver is a simplified 2D Stable Fluids implementation, not a validated engineering CFD code.
+- The 2D solver is a simplified Stable Fluids implementation, not a validated engineering CFD code.
+- The experimental 3D solver is an early low-resolution OpenGL 4.3 compute-shader volume path, not validated engineering CFD.
 - It uses a colocated grid rather than a staggered MAC grid, so pressure/velocity coupling is limited.
 - Boundary handling around solid obstacles is approximate.
 - Mesh slicing produces a rasterized 2D mask from a slice band; it is not a robust watertight volume classifier.
